@@ -63,6 +63,7 @@ Beyond the 12-file Layer A library, the design ruleset carries project-original 
 | `layout-skill.md` | Layout mechanics: scroll ownership, the two silent CSS contracts, named primitives, content-stress matrix. Zero visual direction. | App shells, dashboards, split panes, or a layout that breaks under real content. |
 | `lazyweb.md` | Curl-only real-product screen research for design direction. | Greenfield design research lanes. |
 | `stylegallery.md` | Curl-only lookup of named spatial pattern contracts: primary problem, constraints, scroll ownership, anti-patterns. | A concrete spatial problem needs a documented pattern, alongside `layout-skill.md` mechanics. |
+| `ux-psychology-ko.md` | Korean quick reference of 54 UX-psychology entries (UX laws, cognitive bias, habit, pricing, dark patterns, research methods) with when to use, when to avoid, and alternatives. Condensed from ydj515/ui-pattern-atlas (MIT). | A screen decides how people choose or commit (option counts, defaults/consent, pricing, onboarding progress, urgency copy, cancellation), a dark-pattern review, or choosing a research method. |
 | `clone-from-url.md` | Runtime extraction workflow (browser + `getComputedStyle`) for cloning a named site. | A live site or URL is the visual reference. |
 
 ---

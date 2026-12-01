@@ -12,6 +12,7 @@ export const designOriginals = Object.freeze([
   "clone-from-url.md", "component-catalogs.md", "design-system-architecture.md",
   "grounding.md", "interaction-skill.md", "layout-skill.md", "lazyweb.md",
   "print-paged-media.md", "react-dev-tooling-skill.md", "stylegallery.md",
+  "ux-psychology-ko.md",
 ]);
 
 export const openDesignBrands = Object.freeze([

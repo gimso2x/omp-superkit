@@ -14,6 +14,7 @@ references/design/*.md
 !references/design/print-paged-media.md
 !references/design/react-dev-tooling-skill.md
 !references/design/stylegallery.md
+!references/design/ux-psychology-ko.md
 
 references/ui-ux-db/*
 !references/ui-ux-db/README.md
