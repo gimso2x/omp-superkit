@@ -33,6 +33,12 @@ omp -e ./omp-superkit
 
 [Superstack](skills/superstack/SKILL.md)은 명령 하나만 추가하며, 하위 명령을 따로 늘리지 않습니다. 외부 봇·예약 작업·터널을 자동으로 설정하지 않으며, 모드를 켠다고 도구 설치·커밋·PR 생성·배포·비용 지출이 허용되는 것도 아닙니다.
 
+### 문샷 탐색 에이전트
+
+[Moonshot 절차](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)는 본선 목표를 바꾸지 않고 별도 [`moonshot-task` 작업자](agents/moonshot-task.md)에게 더 높은 목표를 줄 수 있습니다. 예: `콜드 스타트 개선은 계속해. moonshot-task에는 같은 콜드 캐시 작업 부하에서 첫 정상 프레임 전 런타임 셰이더 번역을 없애라는 목표를 줘. 방법은 정해주지 마.` 탐색자는 맡은 범위에서 OMP가 허용하는 도구로 실험을 구현하고 실행할 수 있습니다. 메인이 채택 여부를 결정하고 검증합니다.
+
+기본값은 OMP의 **SLOW** 역할(`@slow`)입니다. 사용 가능하면 **GPT‑6.2 Astra**를 추천합니다. `/model`의 Roles에서 SLOW에 지정하거나, 한 번만 쓰려면 `--slow`에 사용 중인 제공자의 정확한 모델 선택자를 지정하세요. `moonshot-task`는 별도 슬래시 명령이 아니라 네이티브 `task` 에이전트입니다.
+
 ## 워크플로와 스킬
 
 | 명령 | 용도 | 기본 OMP 키워드 |
@@ -78,6 +84,8 @@ Eval이 있는 요청에서는 같은 도구가 직접 노출돼 있어도, 단�
 
 ## 업데이트와 테스트
 
+OMP의 메인 대화형 TUI가 시작되면 Superkit은 백그라운드에서 [GitHub Releases](https://github.com/dbc-hbin/omp-superkit/releases)를 확인합니다. 최신 안정 릴리스가 설치된 Superkit 버전보다 새로우면 해당 릴리스 링크를 표시합니다. 확인 결과는 UTC 날짜별로 캐시합니다. Git을 실행하거나, 사용자에게 묻거나, 설치 또는 자동 업데이트를 하지 않습니다. OMP를 `--offline`으로 시작하거나 `startup.checkUpdate`를 `false`로 설정하면 확인과 알림이 모두 꺼집니다.
+
 저장소를 갱신한 뒤 고정된 서브모듈에서 frontend 참조를 다시 생성합니다.
 
 ```bash
@@ -90,8 +98,7 @@ GitHub 소스 압축 파일에는 서브모듈과 생성 참조가 없습니다.
 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)을 포함한 모델별 템플릿은 [prompts/models/](prompts/models/)에서 직접 수정합니다. [모델 라우팅](prompts/models/model-routing.js)이 별칭을 판별하고, [presets.ts](presets.ts)가 OMP의 활성 도구와 세션에 맞춰 템플릿을 조합합니다. OMO·Senpi에서 프리셋을 가져오거나 다시 생성하지 않습니다.
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { renderPreset } from "../presets";
+import { loopbackModelCatalog } from "./fixtures/loopback-model-catalog";
 
 const requests: unknown[] = [];
 const messageTypes: string[] = [];
@@ -66,14 +67,17 @@ const goalScenarios = {
 } as const;
 type GoalScenario = typeof goalScenarios[keyof typeof goalScenarios];
 const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "select"]);
+const decisionReadProbe = "SUPERKIT-DECISION-READ";
+const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
+const decisionReadId = "superkit_decision_skill_read";
+const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
+const moonshotPath = "skill://superstack/references/moonshot.md";
 let servingModel = defaultProbeModel;
 const server = Bun.serve({
   hostname: "127.0.0.1", port: 0,
   async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (request.method === "GET" && path === "/v1/models") {
-      return Response.json({ object: "list", data: [{ id: servingModel, object: "model" }] });
-    }
+    if (request.method === "GET") return loopbackModelCatalog(path, [servingModel]);
     assert.equal(request.method, "POST");
     assert.equal(path, "/v1/chat/completions");
     const body: unknown = await request.json();
@@ -114,7 +118,13 @@ const server = Bun.serve({
     const goalReview = goalReviewScenario(body, users);
     const goalScenario = goalReview ? undefined : goalScenarioFor(user);
     // Advance only after the real host sends back the preceding tool result.
-    const goalCall = goalScenario?.calls.find(call => !hasProviderToolResult(body, call.id));
+    const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
+      : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
+      : trigger?.endsWith(moonshotReadProbe) ? moonshotPath : undefined;
+    const probeCall = goalScenario?.calls.find(call => !hasProviderToolResult(body, call.id)) ??
+      (readPath && !hasProviderToolResult(body, decisionReadId)
+        ? { id: decisionReadId, name: "read", args: { path: readPath } }
+        : undefined);
     const historySummary = compactionConversation(body)?.includes(compactFocus);
     const content = goalReview ? JSON.stringify(goalReview.verdict)
       : historySummary ? compactHistory
@@ -128,12 +138,12 @@ const server = Bun.serve({
           solutionSpace: "Reply once, without using tools or making changes.",
         }],
       }),
-    } }] } : goalCall ? { role: "assistant", tool_calls: [{ index: 0, id: goalCall.id, type: "function", function: {
-      name: goalCall.name, arguments: JSON.stringify(goalCall.args),
+    } }] } : probeCall ? { role: "assistant", tool_calls: [{ index: 0, id: probeCall.id, type: "function", function: {
+      name: probeCall.name, arguments: JSON.stringify(probeCall.args),
     } }] } : { role: "assistant", content };
     return new Response([
       `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}`,
-      `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: spawn || goalCall ? "tool_calls" : "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}`,
+      `data: ${JSON.stringify({ id: "super-probe", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: spawn || probeCall ? "tool_calls" : "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })}`,
       'data: [DONE]', "",
     ].join("\n\n"), { headers: { "content-type": "text/event-stream" } });
   },
@@ -429,13 +439,21 @@ function offeredTools(request: unknown): string[] {
 const stackMarker = "<omp-superstack-policy>";
 const nativeStackDirectory = `[Skill directory: ${join(packageRoot, "skills", "superstack")}]`;
 const stackBody = readFileSync(join(packageRoot, "skills", "superstack", "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+let stackPolicyBytes = 0;
 
 function assertStackPolicy(body: unknown, active: boolean, label: string): void {
   const delivered = textByRole(body).join("\n");
   assert.equal(delivered.split(stackMarker).length - 1, active ? 1 : 0, `Superstack policy: ${label}`);
   if (active) {
-    const policy = delivered.split(stackMarker)[1].split("</omp-superstack-policy>")[0];
-    assert(policy.includes(stackBody), `routing must be available without a skill read: ${label}`);
+    const close = "</omp-superstack-policy>";
+    const start = delivered.indexOf(stackMarker);
+    const end = delivered.indexOf(close, start);
+    assert(end > start, `routing must have a complete policy envelope: ${label}`);
+    const policy = delivered.slice(start, end + close.length);
+    assert(policy.includes(moonshotPath), `compact routing must advertise Moonshot without a skill read: ${label}`);
+    const bytes = Buffer.byteLength(policy);
+    assert(bytes * 4 <= Buffer.byteLength(stackBody), `automatic routing must not ship the full routing table: ${label}`);
+    stackPolicyBytes = Math.max(stackPolicyBytes, bytes);
   }
 }
 
@@ -455,10 +473,16 @@ async function checkStackTransport(): Promise<void> {
   const flags = ["--offline", "--skills", "superstack"];
   const options = { flags: [...flags, "--omo-ultrawork-disabled"], loadSkills: "without-reader", model: "gemini-4-argon" } as const;
   const nativeArgs = "SUPERSTACK-NATIVE-ARGUMENT";
+  const nativeStackHeader = '[IMPORTANT: User invoked the "superstack" skill; follow its instructions. Full skill below.]';
   const nativeBody = (body: unknown) => {
     const delivered = textByRole(body, "user").join("\n");
     assert.equal(delivered.split(nativeStackDirectory).length - 1, 1, "native skill must resolve the installed directory exactly once");
     assert(delivered.includes(`User: ${nativeArgs}`), "native skill must carry its argument through OMP");
+    const start = delivered.indexOf(nativeStackHeader);
+    assert(start >= 0, "the current native invocation must retain its native envelope");
+    const shipped = delivered.slice(start + nativeStackHeader.length, delivered.indexOf(nativeStackDirectory))
+      .trimEnd().replace(/\r?\n---$/, "");
+    assert.equal(shipped.trim(), stackBody, "explicit native invocation must deliver the entire skill without a reader");
   };
   const offset = messageTypes.length;
   let tools: string[] = [];
@@ -517,6 +541,19 @@ async function checkStackTransport(): Promise<void> {
     stackTurn(`/skill:superstack ${nativeArgs}`, false, nativeBody),
     stackTurn("SUPERSTACK-DISABLED-FOLLOWUP", false),
   ], { flags: [...flags, "--omo-ulw-workflows-disabled"], loadSkills: "without-reader" });
+
+  const moonshot = readFileSync(join(packageRoot, "skills", "superstack", "references", "moonshot.md"), "utf8").trim();
+  await runRpc([{
+    type: "prompt", message: `/superstack Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`,
+    requests: 2, inspect: ([initial, result], receipts) => {
+      assertStackPolicy(initial, true, "Moonshot before read");
+      assertStackPolicy(result, true, "Moonshot after read");
+      assert(!textByRole(initial).join("\n").includes(moonshot), "the Moonshot playbook must not be preloaded");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+      assert(textByRole(result, "tool").some(text => text.includes(moonshot)),
+        "the native read must return the shipped Moonshot playbook to the provider");
+    },
+  }], { flags, tools: ["read"] });
 }
 
 function sessionLeaf(data: unknown): string {
@@ -656,6 +693,100 @@ async function checkSuperstack(): Promise<void> {
   await checkStackTransport();
   await checkSavedStack();
   await checkStackChild();
+  const skill = "subtract-before-you-add";
+  const policy = readFileSync(join(packageRoot, "skills", skill, "SKILL.md"), "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const deliveredPolicies = (prompt: string) =>
+    [...prompt.matchAll(/<omp-subtract-before-you-add>\n([\s\S]*?)\n<\/omp-subtract-before-you-add>/g)].map(match => match[1]);
+  const task = "중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘.";
+  const [ordinary, stacked] = await runRpc([
+    stackTurn(task, false),
+    localTurn("/superstack"),
+    stackTurn(task, true),
+  ], { flags: ["--offline", "--skills", skill], tools: ["write"] });
+  assert.deepEqual(deliveredPolicies(ordinary), [policy], "ordinary edit requests get the shipped skill body without a read tool");
+  assert.deepEqual(deliveredPolicies(stacked), [policy], "Superstack edit requests get the same shipped body once");
+
+  const [disabled] = await runRpc([task], { flags: ["--offline", "--no-skills"], tools: ["write"] });
+  assert.deepEqual(deliveredPolicies(disabled), [], "disabling native skills must suppress the automatic policy");
+  assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
+  await checkDecisionSkills();
+  await checkStandaloneWorkflows();
+}
+
+async function checkDecisionSkills(): Promise<void> {
+  const skills = ["attack-the-premise", "correct", "make-operations-idempotent", "separate-before-serializing-shared-state"];
+  const skillBody = (name: string) => readFileSync(join(packageRoot, "skills", name, "SKILL.md"), "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const instructions = (prompt: string) => {
+    const blocks = [...prompt.matchAll(/<omp-decision-skills>\n([\s\S]*?)\n<\/omp-decision-skills>/g)];
+    assert.equal(blocks.length, 1, "each provider turn must get one decision policy");
+    return [...blocks[0][1].matchAll(/^- skill:\/\/([^\s:]+): /gm)].map(match => match[1]).sort();
+  };
+  const [ordinary, stacked] = await runRpc([
+    stackTurn("기존 순수 계산 함수의 반환식을 단순화해.", false),
+    localTurn("/superstack"),
+    stackTurn("같은 상태 파일에 쓰는 작업자 두 명의 충돌을 고쳐줘.", true),
+  ], { flags: ["--offline", "--skills", skills.join(",")], tools: ["read"] });
+  for (const prompt of [ordinary, stacked]) {
+    assert.deepEqual(instructions(prompt), skills, "offer all admitted routes in ordinary and Superstack work");
+    for (const name of skills) assert(!prompt.includes(skillBody(name)), `do not preload ${name}`);
+  }
+
+  await runRpc([
+    "같은 요청이 두 번 전송되는 원인을 조사해.",
+    { type: "prompt", message: `같은 가정에 기댄 다른 두 수정이 같은 확인에서 실패했어. 다음 수정 전에 전제를 판별해. ${decisionReadProbe}`,
+      requests: 3, inspect: (bodies, receipts) => {
+        for (const body of bodies) {
+          assert.deepEqual(instructions(textByRole(body, "system", "developer").join("\n")), ["attack-the-premise"]);
+        }
+        assert.equal(receipts.filter(r => r.toolCallId === decisionReadId && r.toolName === "read" && !r.isError).length, 1);
+        assert(textByRole(bodies[1], "tool").some(text => text.includes(skillBody("attack-the-premise"))),
+          "the current standalone skill must resolve through native read on the follow-up");
+      } },
+  ], { flags: ["--offline", "--skills", "attack-the-premise"], tools: ["read"] });
+
+  const reference = readFileSync(join(packageRoot, "skills", "review-work", "references", "change-risk.md"), "utf8").trim();
+  let readOnlyTools: string[] = [];
+  await runRpc([
+    stackTurn("기존 순수 함수만 점검해.", false, body => { readOnlyTools = offeredTools(body); }),
+    {
+      type: "prompt", message: `구버전 소비자가 지원되는 저장 형식을 바꾸기 전에 호환성 기준을 확인해. ${blastRadiusReadProbe}`,
+      requests: 3, inspect: (bodies, receipts) => {
+        for (const body of bodies) {
+          const prompt = textByRole(body, "system", "developer").join("\n");
+          assert.deepEqual(instructions(prompt), ["review-work/references/change-risk.md"]);
+          assert(!prompt.includes(reference), "blast-radius reference must not be preloaded");
+          assert.deepEqual(offeredTools(body), readOnlyTools, "the blast-radius decision must not change the tool roster");
+        }
+        assert.equal(receipts.filter(r => r.toolCallId === decisionReadId && r.toolName === "read" && !r.isError).length, 1);
+        assert(textByRole(bodies[1], "tool").some(text => text.includes(reference)),
+          "the advertised blast-radius route must resolve to the existing reference");
+      },
+    },
+  ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
+}
+
+async function checkStandaloneWorkflows(): Promise<void> {
+  const tasks = { arena: "두 초안을 비교하고 강점을 합쳐줘.", recall: "이 저장 형식 작업은 어디까지 했지?" } as const;
+  let ordinaryTools: string[] = [];
+  const explicit = Object.entries(tasks).map(([name, task]) =>
+    stackTurn(`/skill:${name} ${task}`, false, body => {
+      const directory = join(packageRoot, "skills", name);
+      const shipped = readFileSync(join(directory, "SKILL.md"), "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+      const user = textByRole(body, "user").join("\n");
+      assert(user.includes(`[Skill directory: ${directory}]`) && user.includes(shipped) && user.includes(task),
+        `native invocation must deliver the ${name} body and its argument`);
+      assert.deepEqual(offeredTools(body), ordinaryTools, "native skill invocation does not grant tools");
+    }));
+  await runRpc([
+    stackTurn("두 초안을 비교만 해줘. 현재 상태에서 작업을 재개하지 마.", false, body => {
+      ordinaryTools = offeredTools(body);
+      assert(!textByRole(body, "user").join("\n").includes("[Skill directory:"),
+        "ordinary comparison and pause requests must not be rewritten into skill invocations");
+    }),
+    ...explicit,
+  ], { flags: ["--offline", "--skills", "arena,recall"], loadSkills: "without-reader" });
 }
 
 async function checkModelGoalInterruptions(): Promise<void> {
@@ -1038,4 +1169,4 @@ try {
   await server.stop(true);
   rmSync(root, { recursive: true, force: true });
 }
-console.log(JSON.stringify({ status: "PASS", requests: requests.length }));
+console.log(JSON.stringify({ status: "PASS", requests: requests.length, ...(stackPolicyBytes ? { stackPolicyBytes } : {}) }));

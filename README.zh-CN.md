@@ -33,6 +33,12 @@ omp -e ./omp-superkit
 
 [Superstack](skills/superstack/SKILL.md) 只新增一个命令，不引入一套子命令。它不会自动配置外部机器人、定时任务或隧道；启用模式不等于授权安装工具、提交代码、创建 PR、部署或产生费用。
 
+### Moonshot 探索代理
+
+[Moonshot 流程](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work)可以让独立的 [`moonshot-task` 代理](agents/moonshot-task.md)挑战更高的目标，而不改动主任务目标。例如：`继续改善冷启动。让 moonshot-task 探索在同一冷缓存负载下，如何消除第一帧正确画面之前的运行时着色器翻译。不要预设方法。` 探索代理可以在分配范围内使用 OMP 允许的工具实现并运行实验，主代理负责决定是否采用并验证结果。
+
+代理默认使用 OMP 的 **SLOW** 角色（`@slow`）。可用时推荐 **GPT‑6.2 Astra**：在 `/model` 的 Roles 中为 SLOW 指定它，或单次运行时将供应商的准确模型选择器传给 `--slow`。`moonshot-task` 是原生 `task` 代理，不是斜杠命令。
+
 ## 工作流与技能
 
 | 命令 | 用途 | 默认 OMP 关键词 |
@@ -78,6 +84,8 @@ omp -e ./omp-superkit
 
 ## 更新与测试
 
+OMP 的主交互式 TUI 启动时，Superkit 会在后台查询 [GitHub Releases](https://github.com/dbc-hbin/omp-superkit/releases)。它将最新稳定版本与已安装的 Superkit 版本进行比较；如果有更新，就显示该发布版本的链接。检查结果按 UTC 日期缓存。此过程不会运行 Git、询问用户、安装任何内容或自动更新。使用 `--offline` 启动 OMP，或将 `startup.checkUpdate` 设为 `false`，即可关闭检查和通知。
+
 更新仓库后，从固定版本的子模块重新生成前端参考：
 
 ```bash
@@ -90,8 +98,7 @@ GitHub 源码压缩包不包含子模块和生成的参考文件。无需 Git �
 所有模型模板（包括 [GPT‑6.2 Astra/Sol](prompts/models/gpt-6.2.ts)）都在 [prompts/models/](prompts/models/) 中直接编辑。[模型路由](prompts/models/model-routing.js) 识别模型别名，[presets.ts](presets.ts) 根据 OMP 的活动工具和会话组合提示。预设不再从 OMO 或 Senpi 下载或生成。
 
 ```bash
-bun test
-bun run typecheck
+bun run check
 bun run test:host
 ```
 

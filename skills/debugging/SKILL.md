@@ -19,9 +19,12 @@ Keep a record of temporary files, processes, ports, scoped environment overrides
 
 ### Test the premise before trying another fix
 
-When different fixes fail the same check and assume the same thing, pause patches. State the shared premise in one sentence and name the actual runtime observation that should differ depending on whether it holds. Run the smallest allowed probe on the failing input; compare the predicted values with what was observed. For example, if two retry fixes both assume the second send comes from the same handler, trace one event ID across both send sites and see which caller made each send. The duplicate count alone cannot tell you that. If the premise is false, follow the first divergence to its owner; if the probe cannot distinguish the cases, report what is still unknown instead of trying another fix based on that premise. This step does not require a debugger or a panel of agents.
+When two different fixes fail the same check and rely on the same premise, stop before the next dependent patch and read [attack-the-premise](skill://attack-the-premise). This also applies when the second failure arrives on a later turn or in a worker's evidence.
 
-If attempts reveal the same bad assumption or split ownership in different callers, reconsider that responsibility or interface rather than stacking patches. Use a new probe only if it can change the next action. Reuse evidence that already proves the causal chain or the fix; if the remaining gap cannot be resolved within scope, report it rather than guessing.
+
+### Diagnose a recorded trace
+
+For an existing profile, heap snapshot or spindump, use [recorded trace forensics](references/trace-forensics.md). An artifact-only diagnosis doesn't need a new capture or debugger attachment.
 
 ### Measure a change or audit a claim
 
@@ -29,9 +32,7 @@ For a requested baseline, before/after comparison or performance choice, use [pe
 
 ## Load references only when needed
 
-Activation is not a document-loading phase. Start the investigation immediately from the loop above. Reuse relevant instructions already read in this session; do not reread them on each turn or load adjacent workflows. Consult the [OMP contract](../super-loop/references/omp-contract.md) only for native dispatch, result handling or workflow-state semantics not resolved by the current tool schemas and host instructions.
-
-This conditional OMP-contract loading and same-session reuse policy applies throughout this workflow, including all referenced documents, and supersedes their unconditional OMP-contract read directives. Operation-specific reference requirements remain binding.
+Start the investigation from the loop above; don't reopen references already read or load adjacent workflows. For unresolved native behavior, see the [OMP host reference](../super-loop/references/omp-contract.md).
 
 Read the matching runtime reference **before attaching a debugger or instrumenting that runtime**, not merely because code uses that language:
 
