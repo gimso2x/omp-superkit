@@ -218,6 +218,7 @@ A13, B8, E7, F8 and F9 are adapted from the craft floor of [pbakaus/impeccable](
 - I3 Accessibility tree: inputs are named, icon-only controls have a name and a tooltip, meaningful images are described, landmarks exist.
 - I4 Every gesture has a control alternative: a swipe-dismissed sheet also has a close control, swipe actions also live in a menu.
 - I5 Autoplaying media shows pause and stop controls; no auto-play audio.
+- I6 (Korean product) Follow [Korean product QA](references/korean-product-qa.md): stop before real identity, SMS, CAPTCHA, payment or joint-certificate steps and record them unchecked; report KWCAG 2.2 and WCAG 2.2 in separate columns.
 
 **J. Platform specifics**
 - J1 (mac) System window chrome; every toolbar action also exists in the menu bar; Cmd-, opens settings titled by pane; 1 pt split-view dividers; sortable column headers where values exist; hover-revealed controls appear after hover intent and leave with the pointer.
