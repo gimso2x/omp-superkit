@@ -10,11 +10,9 @@
  * Changelog: active profiles own duplicated todo-turn and eval sh completion rules;
  * pinned native tool mechanics and unsupported-model guidance remain intact.
  * Invoke /super <task> or the specialised /super-* commands.
- * Additional commands: /web-browser, /computer-use, /ultimate-browsing, /coding-agent-sessions,
- * /debugging, /review-work, /eval-integrity, /visual-qa, /visualize,
- * /frontend, /data-scientist, /remove-ai-slops, /hyperplan, /memory-advisor,
- * /reflection, /init-deep, /ast-grep, /lsp-setup and /refactor. These do not
- * implicitly arm SUPER.
+ * Additional commands: /web-browser, /debugging, /review-work, /eval-integrity,
+ * /visual-qa, /visualize, /frontend, /data-scientist, /remove-ai-slops,
+ * /reflection and /refactor. These do not implicitly arm SUPER.
  * All models share one compact SUPER policy; provider hooks refresh stale
  * policy blocks without changing model-specific working profiles.
  * The prompts/super*.md templates support native discovery.
@@ -26,24 +24,25 @@
  * Cursor blob prompts and providers bypassing onPayload (including command-code-go
  * and GitLab workflow) receive turn-start profiles but cannot refresh them mid-turn.
  * Regression checks: bun test in this directory. Model templates live in
- * prompts/models/; presets.ts assembles them for the active OMP capabilities.
+ * prompts/models/; src/request/presets.ts assembles them for the active OMP capabilities.
  */
-import { codeModeGuidance, type ToolInfo } from "./code-mode";
-import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./host";
-import { adaptOrchestrateNotice, projectHostGuidance } from "./host-guidance";
-import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./payload";
-import type { CodexCompletion } from "./payload";
-import { renderPreset } from "./presets";
+import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
+import { PRESET_REGION, nativeFallbackBehavior, replaceHostBehavior, taskWorkerSelection } from "./src/request/host";
+import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
+import { createCodexCodeModeChain, requestToolView, rewritePresetPayload, rewriteToolGuidancePayload, syncCodeModeBlock } from "./src/request/payload";
+import type { CodexCompletion } from "./src/request/payload";
+import { renderPreset } from "./src/request/presets";
 import { GEMINI_ARGON_PRESET, resolvePresetName } from "./prompts/models/catalog.js";
 import { resolveSWEPreset } from "./prompts/models/model-matchers.js";
-import { requestModelId } from "./request-tools";
-import type { PresetModel, PresetOptions } from "./presets";
-import { adaptPrewalkNotice, registerPrewalk } from "./prewalk";
-import type { PrewalkApi } from "./prewalk";
-import { registerSuper, superDirective } from "./super";
-import type { SuperApi, SuperContext } from "./super";
-import { registerSuperstackKeyword } from "./superstack-keyword";
-import { registerUpdateCheck, type UpdateCheckApi } from "./update-check";
+import { requestModelId } from "./src/request/request-tools";
+import type { PresetModel, PresetOptions } from "./src/request/presets";
+import { adaptPrewalkNotice, registerPrewalk } from "./src/workflows/prewalk";
+import type { PrewalkApi } from "./src/workflows/prewalk";
+import { registerSuper, superDirective } from "./src/workflows/super";
+import type { SuperApi, SuperContext } from "./src/workflows/super";
+import { registerSuperstackKeyword } from "./src/workflows/superstack-keyword";
+import { registerUpdateCheck, type UpdateCheckApi } from "./src/update-check";
+import type registerGoogleAiUltra from "./google-ai-ultra/index";
 
 interface PromptContext extends SuperContext {
   model?: PresetModel & { api: string; baseUrl?: string };
@@ -60,7 +59,8 @@ interface ModelPromptApi {
   on(event: "assistant_message", handler: (event: { message: CodexCompletion }, ctx: PromptContext) => void): void;
 }
 
-type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi;
+type ExtensionApi = ModelPromptApi & SuperApi & PrewalkApi & UpdateCheckApi &
+  Parameters<typeof registerGoogleAiUltra>[0];
 
 function markPreset(prompt: string, subagent: boolean, guidance: string): string {
   const opening = subagent ? "You are a subagent, not the main agent.\n\n" : "";
@@ -70,8 +70,13 @@ function markPreset(prompt: string, subagent: boolean, guidance: string): string
   return `<omp-model-preset>\n${opening}${prompt}${guidance ? `\n\n${guidance}` : ""}${scope}\n</omp-model-preset>`;
 }
 
-export default function ompSuper(pi: ExtensionApi): void {
+export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   pi.setLabel("omp-superkit");
+  if (pi.registerProvider) {
+    // OMP supplies host-only pi-ai modules; offline package imports do not.
+    const { default: registerGoogleAiUltra } = await import("./google-ai-ultra/index");
+    registerGoogleAiUltra(pi);
+  }
   registerSuper(pi, registerSuperstackKeyword(pi));
   registerUpdateCheck(pi);
   let originalBehavior: string | undefined;
