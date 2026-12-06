@@ -6,4 +6,4 @@ disable-model-invocation: true
 
 # Benchmark checklist
 
-Before measuring or reporting a performance claim, `read` the bundled [performance comparison procedure](../debugging/references/performance-comparison.md), resolving it from this skill's absolute directory. It owns the comparison and ballpark rules, harness checks, and reporting.
+Read and apply the [shared benchmark checklist](../debugging/references/methodology/benchmark-checklist.md), resolved from this skill's directory. This is a measurement or read-only evidence audit, not authorization to optimize, start paid runs, or modify a shared system. If a required read or measurement is unavailable, report the gap rather than claiming a result.

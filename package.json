@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
   "repository": {
@@ -17,6 +17,7 @@
     "google-ai-ultra/",
     "prompts/",
     "skills/",
+    "upstream/omp-19.4.5-guarded-message.patch",
     "README*.md"
   ],
   "scripts": {
@@ -25,7 +26,9 @@
     "check": "bun run lint:tests && bun run typecheck && bun test",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "test:host": "bun tests/super-host-check.ts && bun tests/super-goal-host-check.ts && bun tests/child-preset-host-check.ts && bun tests/prewalk-host-check.ts && bun tests/code-mode-host-check.ts && bun tests/code-mode-host-check.ts --js-only && bun tests/code-mode-host-check.ts --py-only && bun tests/code-mode-task-host-check.ts"
+    "test:host": "bun tests/run-host-checks.ts",
+    "test:host:release": "bun tests/github-release-host-check.ts",
+    "test:host:guarded-goal": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
   },
   "devDependencies": {
     "@oh-my-pi/pi-ai": "19.4.1",

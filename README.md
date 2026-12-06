@@ -24,20 +24,22 @@ With an active goal, an agent cannot pause it or wait on a question just because
 
 - Use `/super Fix the duplicate notification and verify the retry path` when you want SUPER's goal and continuation behavior without enabling Superstack's general workflow routing.
 - Use `/superstack Why does a retry send two notifications? Don't edit anything.` when you want Superkit to choose how to investigate. It should explain the cause without editing. Follow with `Now fix it and verify that a retry sends only one notification.` to authorize the fix and its check without repeating `/superstack`.
-- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/superstack/references/moonshot.md). Superstack does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
+- Use `/superstack Moonshot: cut cold start from 40 seconds to 4 on the same workload without losing functionality.` to [pursue an ambitious target](skills/moonshot/SKILL.md). The agent does the work, changes the approach when evidence warrants it, and stops when the target is proved or an actual limit is reached.
 - For a compound task, try `Add the setting to the preferences screen, then check it at a narrow viewport.` in Superstack mode. It selects both implementation and visual verification; you don't need to name the skills.
 
-Moonshot can also be selected without `/superstack` when you ask the main agent to deliver a step-change improvement with an observable target and leave the approach open. Asking for advice, a plan, or an ordinary fix does not trigger it. This selects a method for the task, not a session mode or a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
+Invoke `/skill:moonshot <task>` to use Moonshot Engineering without enabling Superstack. The main agent can also select it when you explicitly ask for one of its four modes: order-of-magnitude performance, radical code reduction without behavior loss, bug history to property tests, or proof or falsification of implicit invariants. A plan or audit does not authorize implementation. Neither route creates a native goal. `--omo-ulw-workflows-disabled` disables automatic selection.
 
 `/superstack` by itself enables the mode without starting a task. Use `/superstack <task>`, bare `superstack <task>`, or OMP's `/skill:superstack <task>` to enable it and give it a task. The mode stays on for follow-ups on the current session branch, including after compaction or resuming that branch. New sessions and child workers don't inherit it. Use `/superstack off` with `off` as the only argument to disable it. This neither disables SUPER nor changes an existing goal or its paused state.
+
+The [pstack-derived skills](skills/superstack/references/pstack-catalog.md), including `refactor`, `skill-authoring`, and `trace-forensics`, require Superstack. While it is off, OMP omits them from the command list and refuses their direct commands and skill reads. `/superstack`, SUPER, and independent skills such as `moonshot` are unaffected. This is an OMP access rule, not an OS filesystem sandbox.
 
 For a single turn, use the magic keyword `superstack` inside your prompt, for example `super superstack orchestrate <task>` or `Fix this using superstack`. Superkit highlights it in the OMP terminal composer and honors `magicKeywords.enabled`. The keyword does not make Superstack persistent, change the built-in keywords or take over an explicitly selected workflow. Use backticks to mention it without activating it.
 
 [Superstack](skills/superstack/SKILL.md) adds one command, not a family of subcommands. It doesn't set up external bots, scheduled routines, or tunnels, and enabling it doesn't authorize tool installs, commits, PRs, deployments, or spending.
 
-### Moonshot explorer
+### Moonshot Engineering worker
 
-Superstack's [Moonshot playbook](skills/superstack/references/moonshot.md#explore-a-higher-target-alongside-the-main-work) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a higher target without changing the main goal. For example: `Keep working on faster cold starts. Give moonshot-task the stretch target of eliminating runtime shader translation before the first correct frame with the same cold-cache workload. Leave the method open.` The explorer can build and run experiments in its assigned scope using the tools OMP permits; the lead decides what to adopt and verifies it.
+The [Moonshot skill](skills/moonshot/SKILL.md#delegate-a-bounded-slice) can assign a separate [`moonshot-task` agent](agents/moonshot-task.md) a bounded part of any mode. For example: `Have moonshot-task group the export bugs from the last six months into root-cause classes and propose executable properties. Do not edit the product.` The worker returns mode-specific evidence; the lead decides what to adopt and verifies the integrated result.
 
 The agent defaults to OMP's **SLOW** role (`@slow`). **GPT‑6.2 Astra** is recommended when available: choose it for SLOW in `/model`'s Roles view, or use `--slow` with your provider's exact model selector for one run. No model or provider is hardcoded. `moonshot-task` is a native `task` agent, not a slash command.
 
@@ -57,6 +59,8 @@ All commands in the table also work without the leading `/`. Skill IDs match the
 
 Use `/stop-continuation` to pause automatic SUPER continuation for the current session without deleting its plan or evidence. Use `/resume-continuation` to re-enable eligible work. These commands do not cancel running workers. In the TUI they can also pause the native goal created by this session's plain SUPER invocation and resume only the goal they paused; they do not take over an unrelated goal. If OMP reports the native goal is busy, automatic SUPER continuation is stopped but the goal has not been paused. To pause it too, run `/stop-continuation` again when idle. RPC clients control native goals separately through the goal API.
 
+If a SUPER goal turn in the TUI returns with open TODOs while OMP waits for a background job, SUPER can offer one continuation per goal to do work that does not depend on that job. This requires OMP's guarded-message API and `interactive` in `goal.continuationModes`, and respects `/stop-continuation` and `--omo-ulw-continuation-disabled`. On OMP builds without that API, SUPER waits for native result delivery instead of starting an unguarded turn. Neither path restarts the job.
+
 Commands with a default keyword add it unless one is already specified, respecting OMP's keyword settings and tool requirements. For RPC, use `prompt` with the appropriate `streamingBehavior`; separate `steer` and `follow_up` requests bypass keyword processing. Direct `/skill:` calls still use the installed skill IDs. For workflows that use a keyword, specify it explicitly when a direct skill call or initial CLI text bypasses the input hook.
 
 Other entry points:
@@ -68,7 +72,7 @@ Other entry points:
 - **Sessions and memory:** `/reflection`
 - **pstack work skills:** `/superstack` routes to the individual work skills and principles in the [pstack catalog](skills/superstack/references/pstack-catalog.md). It remains the mode entry point.
 
-Bundled skills are not advertised in the startup prompt. Use `/superstack` to opt in to routing or open a skill through its existing command, `/skill:<id>`, or an on-demand `skill://<id>` read. This does not change the visibility of skills installed separately. See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
+Bundled skills are not advertised in the startup prompt. Use an admitted skill’s existing command, `/skill:<id>`, or an on-demand `skill://<id>` read. Turn on `/superstack` first for skills in the [pstack-derived catalog](skills/superstack/references/pstack-catalog.md). This does not change the visibility of skills installed separately. See [skills/](skills/) for individual instructions. OMP session history and recaps use native Eval `archive` (`help://eval/archive`).
 
 ## Prompts and code mode
 
@@ -106,7 +110,13 @@ bun run check
 bun run test:host
 ```
 
-Host checks use the installed OMP with isolated state and a scripted local provider. They verify integration and transport, not external model obedience.
+`test:host` resolves the latest stable OMP release on each run, verifies the official binary's SHA-256, and runs it with isolated state and a scripted local provider without changing the installed OMP. Run one check with `bun run test:host tests/super-host-check.ts --superstack-only`. On macOS, `bun run test:host:release` checks startup updates with the same stock-release selection and blocks the OMP process's network access. These checks verify integration and transport, not external model obedience.
+
+To test guarded recovery, apply [`upstream/omp-19.4.5-guarded-message.patch`](upstream/omp-19.4.5-guarded-message.patch) to a separate OMP checkout at `v19.4.5` (`0c829830874b67f7e2a7759126e42890ca4d44c3`). Run `bun install --frozen-lockfile` there and use a matching 19.4.5 native addon (`bun run build:native` builds it from source). Point the test at a launcher that runs `bun /absolute/path/to/omp/packages/coding-agent/src/cli.ts "$@"`; leave the installed OMP unchanged. The guard runs after the TUI context and native pre-model hooks, not after provider-specific payload hooks.
+
+```bash
+OMO_SUPER_GOAL_OMP=/absolute/path/to/launcher bun run test:host:guarded-goal
+```
 
 ## Attribution
 
