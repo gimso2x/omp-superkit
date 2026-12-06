@@ -1,6 +1,6 @@
 // Run with: bun tests/super-host-check.ts [--superstack-only | --goal-only] (requires installed omp).
 import { strict as assert } from "node:assert";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { renderPreset } from "../src/request/presets";
@@ -69,9 +69,17 @@ type GoalScenario = typeof goalScenarios[keyof typeof goalScenarios];
 const dialogMethods = new Set(["ask", "confirm", "editor", "form", "input", "select"]);
 const decisionReadProbe = "SUPERKIT-DECISION-READ";
 const blastRadiusReadProbe = "SUPERKIT-BLAST-RADIUS-READ";
+const preEditReadProbe = "SUPERKIT-PRE-EDIT-READ";
+const preEditAliasProbe = "SUPERKIT-PRE-EDIT-ALIAS";
+const preEditWriteProbe = "SUPERKIT-PRE-EDIT-WRITE";
+const preEditSkill = "principle-subtract-before-you-add";
+const preEditPath = `skill://${preEditSkill}`;
+const preEditFile = "pre-edit-fixture.txt";
+let preEditWriteTarget: string | undefined;
 const decisionReadId = "superkit_decision_skill_read";
 const moonshotReadProbe = "SUPERSTACK-MOONSHOT-READ";
-const moonshotPath = "skill://superstack/references/moonshot.md";
+const fullStackReadProbe = "SUPERSTACK-FULL-READ";
+const moonshotPath = "references/moonshot.md";
 const todoProbe = "SUPERKIT-NATIVE-TODO";
 const todoTarget = "Verify the native checklist by exact task text";
 const todoUnrelated = "Verify a different checklist item";
@@ -129,10 +137,29 @@ const server = Bun.serve({
     const goalReview = goalReviewScenario(body, users);
     const goalScenario = goalReview ? undefined : goalScenarioFor(user);
     // Advance only after the real host sends back the preceding tool result.
+    const stackFile = trigger?.endsWith(moonshotReadProbe) ? moonshotPath
+      : trigger?.endsWith(fullStackReadProbe) ? "SKILL.md" : undefined;
+    const stackDirectory = stackFile && textByRole(body).join("\n").match(/^Packaged Superstack directory: (.+)$/m)?.[1];
+    if (stackFile) assert(stackDirectory, "The native policy must identify its own directory before reading a bundled file");
     const readPath = trigger?.endsWith(decisionReadProbe) ? "skill://attack-the-premise"
       : trigger?.endsWith(blastRadiusReadProbe) ? "skill://review-work/references/change-risk.md"
-      : trigger?.endsWith(moonshotReadProbe) ? moonshotPath : undefined;
-    const calls = trigger?.endsWith(todoProbe) ? todoCalls : goalScenario?.calls;
+      : trigger?.endsWith(preEditReadProbe) ? preEditPath
+      : stackFile ? join(JSON.parse(stackDirectory!), stackFile) : undefined;
+    const legacyPreEdit = trigger?.endsWith(preEditAliasProbe);
+    const restrictedPreEdit = trigger?.endsWith(preEditWriteProbe);
+    if (restrictedPreEdit && preEditWriteTarget && hasProviderToolResult(body, "preedit_first") && !hasProviderToolResult(body, "preedit_after")) {
+      assert(!existsSync(preEditWriteTarget), "the intercepted edit must not have changed the file");
+    }
+    const calls = trigger?.endsWith(todoProbe) ? todoCalls
+      : legacyPreEdit ? [
+        { id: "preedit_alias", name: "read", args: { path: "skill://subtract-before-you-add" } },
+        { id: "preedit_body", name: "read", args: { path: join(packageRoot, "skills", preEditSkill, "SKILL.md") } },
+      ]
+      : restrictedPreEdit ? [
+        { id: "preedit_first", name: "write", args: { path: preEditFile, content: "before the procedure" } },
+        { id: "preedit_after", name: "write", args: { path: preEditFile, content: "after the procedure" } },
+      ]
+      : goalScenario?.calls;
     const probeCall = calls?.find(call => !hasProviderToolResult(body, call.id)) ??
       (readPath && !hasProviderToolResult(body, decisionReadId)
         ? { id: decisionReadId, name: "read", args: { path: readPath } }
@@ -464,6 +491,7 @@ function assertStackPolicy(body: unknown, active: boolean, label: string): void 
     assert(end > start, `routing must have a complete policy envelope: ${label}`);
     const policy = delivered.slice(start, end + close.length);
     assert(policy.includes(moonshotPath), `compact routing must advertise Moonshot without a skill read: ${label}`);
+    assert(!policy.includes("skill://superstack"), `compact routing must not delegate package identity to a skill alias: ${label}`);
     const bytes = Buffer.byteLength(policy);
     assert(bytes * 4 <= Buffer.byteLength(stackBody), `automatic routing must not ship the full routing table: ${label}`);
     stackPolicyBytes = Math.max(stackPolicyBytes, bytes);
@@ -511,6 +539,8 @@ async function checkStackTransport(): Promise<void> {
       assert(!stackCommands[0]?.subcommands?.length, "Superstack must not register subcommands");
     } },
     stackTurn('What does "/superstack" mean?', false, body => { tools = offeredTools(body); }),
+    stackTurn("Explain this with superstack, without edits.", true),
+    stackTurn("Explain `superstack` without activating it.", false),
     localTurn("/superstack"),
     stackTurn("SUPERSTACK-REGISTERED-FOLLOWUP", true, body => {
       assert.deepEqual(offeredTools(body), tools, "mode activation must not grant tools");
@@ -549,6 +579,13 @@ async function checkStackTransport(): Promise<void> {
   assert(!messageTypes.slice(offset).some(type => nativeNotices.includes(type)),
     "stack must not inject OMP magic keywords");
 
+  const magicOff = join(root, "superstack-magic-off.yml");
+  writeFileSync(magicOff, "magicKeywords:\n  enabled: false\n");
+  await runRpc([
+    stackTurn("Explain this with superstack, without edits.", false),
+    stackTurn("/superstack Explain the same example.", true),
+  ], { ...options, flags: [...options.flags, "--config", magicOff] });
+
   await runRpc([
     stackTurn("superstack SUPERSTACK-DISABLED-BARE", false),
     stackTurn(`/skill:superstack ${nativeArgs}`, false, nativeBody),
@@ -567,18 +604,42 @@ async function checkStackTransport(): Promise<void> {
     stackTurn("SUPERSTACK-LINKED-OFF", false),
   ], { ...options, extensionPath: alias });
 
-  const moonshot = readFileSync(join(packageRoot, "skills", "superstack", "references", "moonshot.md"), "utf8").trim();
-  await runRpc([{
-    type: "prompt", message: `/superstack Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`,
-    requests: 2, inspect: ([initial, result], receipts) => {
-      assertStackPolicy(initial, true, "Moonshot before read");
-      assertStackPolicy(result, true, "Moonshot after read");
-      assert(!textByRole(initial).join("\n").includes(moonshot), "the Moonshot playbook must not be preloaded");
-      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
-      assert(textByRole(result, "tool").some(text => text.includes(moonshot)),
-        "the native read must return the shipped Moonshot playbook to the provider");
-    },
-  }], { flags, tools: ["read"] });
+  const moonshot = readFileSync(join(packageRoot, "skills", "superstack", moonshotPath), "utf8").trim();
+  for (const [file, expected, prompt] of [
+    [moonshotPath, moonshot, `Reduce latency tenfold on the same workload; find the method and verify the result. ${moonshotReadProbe}`],
+    ["SKILL.md", stackBody, `Use the full playbook table to choose a procedure. ${fullStackReadProbe}`],
+  ] as const) {
+    await runRpc([{
+      type: "prompt", message: `/superstack ${prompt}`,
+      requests: 2, inspect: ([initial, result], receipts) => {
+        assertStackPolicy(initial, true, `${file} before read`);
+        assertStackPolicy(result, true, `${file} after read`);
+        assert(!textByRole(initial).join("\n").includes(expected), "the bundled body must not be preloaded");
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+        assert(textByRole(result, "tool").some(text => text.includes(expected)),
+          `the native read must return the shipped ${file} to the provider`);
+      },
+    }], { flags, tools: ["read"] });
+  }
+
+  const shadowWorkspace = mkdtempSync(join(root, "superstack-shadow-"));
+  const shadow = join(shadowWorkspace, ".omp", "skills", "superstack");
+  mkdirSync(shadow, { recursive: true });
+  const projectBody = "Project-owned Superstack, not the packaged policy.";
+  writeFileSync(join(shadow, "SKILL.md"), `---\nname: superstack\ndescription: Local fixture.\n---\n\n${projectBody}\n`);
+  const unavailable = (body: unknown) => {
+    const delivered = textByRole(body).join("\n");
+    assert(delivered.includes("The packaged Superstack skill is not admitted by native OMP"));
+    assert(!delivered.includes("Packaged Superstack directory:"));
+  };
+  await runRpc([
+    stackTurn("/superstack Choose a playbook.", true, unavailable),
+    localTurn("/superstack off"),
+    stackTurn("/skill:superstack Inspect the project skill.", false,
+      body => assert(textByRole(body, "user").join("\n").includes(projectBody))),
+  ], { flags: ["--offline"], tools: ["read"], saved: { cwd: shadowWorkspace, configPath: config } });
+  await runRpc([stackTurn("/superstack Choose a playbook.", true, unavailable)],
+    { flags: ["--offline", "--no-skills"], tools: ["read"] });
 }
 
 function sessionLeaf(data: unknown): string {
@@ -715,26 +776,70 @@ async function checkStackChild(): Promise<void> {
 }
 
 async function checkSuperstack(): Promise<void> {
+  const policy = readFileSync(join(packageRoot, "skills", preEditSkill, "SKILL.md"), "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const assertStartup = (body: unknown) => {
+    const system = textByRole(body, "system", "developer").join("\n");
+    const catalog = /<skills>\s*([\s\S]*?)<\/skills>/.exec(system);
+    assert(!catalog?.[1].trim(), "bundled skills must not be advertised in the startup catalog");
+    assert(system.includes(`- ${preEditPath}:`), "implementation still gets the pre-edit route");
+    assert(!system.includes(policy), "the pre-edit body must not be injected");
+  };
+  await runRpc([
+    stackTurn("What is 2 + 2?", false, assertStartup),
+    localTurn("/superstack"),
+    {
+      type: "prompt", message: `중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘. ${preEditReadProbe}`,
+      requests: 3, inspect: ([initial, result], receipts) => {
+        assertStackPolicy(initial, true, "implementation before pre-edit read");
+        assertStartup(initial);
+        assert(!textByRole(initial).join("\n").includes(policy));
+        assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false]]);
+        assert(textByRole(result, "tool").some(text => text.includes(policy)), "the native read must deliver the full hidden procedure");
+      },
+    },
+  ], { flags: ["--offline"], loadSkills: true });
+
+  const flags = ["--offline", "--skills", "subtract-before-you-add"];
+  await runRpc([{
+    type: "prompt", message: `Verify the edit decision using the admitted pre-edit skill. ${preEditAliasProbe}`,
+    requests: 3, inspect: ([initial, , result], receipts) => {
+      const system = textByRole(initial, "system", "developer").join("\n");
+      assert(system.includes("- skill://subtract-before-you-add:") && !system.includes(`- ${preEditPath}:`),
+        "a restricted catalog must route through the admitted alias, not the filtered-out canonical name");
+      assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["read", false], ["read", false]]);
+      assert(textByRole(result, "tool").some(text => text.includes(policy)), "the alias must lead to the shipped full procedure");
+    },
+  }], { flags, tools: ["read"] });
+
+  const cwd = mkdtempSync(join(root, "pre-edit-write-only-"));
+  preEditWriteTarget = join(cwd, preEditFile);
+  try {
+    await runRpc([
+      stackTurn("What is 2 + 2?", false, body => {
+        assert(!textByRole(body).join("\n").includes(policy), "a write-only question must not preload the procedure");
+      }),
+      {
+        type: "prompt", message: `Edit the local fixture. ${preEditWriteProbe}`,
+        requests: 4, inspect: ([initial, blocked], receipts) => {
+          assert(offeredTools(initial).includes("write") && !offeredTools(initial).includes("read"));
+          assert(!textByRole(initial).join("\n").includes(policy), "the procedure must arrive only at the edit boundary");
+          assert.deepEqual(receipts.map(({ toolName, isError }) => [toolName, isError]), [["write", true], ["write", false]]);
+          assert(textByRole(blocked, "tool").some(text => text.includes(policy)), "the blocked edit must deliver the full procedure");
+        },
+      },
+    ], { flags, tools: ["write"], saved: { cwd, configPath: config } });
+    assert.equal(readFileSync(preEditWriteTarget, "utf8"), "after the procedure");
+  } finally {
+    preEditWriteTarget = undefined;
+  }
+
+  const [disabled] = await runRpc(["Fix the duplicate registration."], { flags: ["--offline", "--no-skills"], tools: ["write"] });
+  assert(!disabled.includes(policy), "disabling native skills must not load the procedure");
+  assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
   await checkStackTransport();
   await checkSavedStack();
   await checkStackChild();
-  const skill = "subtract-before-you-add";
-  const policy = readFileSync(join(packageRoot, "skills", "principle-subtract-before-you-add", "SKILL.md"), "utf8")
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
-  const deliveredPolicies = (prompt: string) =>
-    [...prompt.matchAll(/<omp-subtract-before-you-add>\n([\s\S]*?)\n<\/omp-subtract-before-you-add>/g)].map(match => match[1]);
-  const task = "중복 등록 때문에 요청이 두 번 전송되는 버그를 고쳐줘.";
-  const [ordinary, stacked] = await runRpc([
-    stackTurn(task, false),
-    localTurn("/superstack"),
-    stackTurn(task, true),
-  ], { flags: ["--offline", "--skills", skill], tools: ["write"] });
-  assert.deepEqual(deliveredPolicies(ordinary), [policy], "ordinary edit requests get the shipped skill body without a read tool");
-  assert.deepEqual(deliveredPolicies(stacked), [policy], "Superstack edit requests get the same shipped body once");
-
-  const [disabled] = await runRpc([task], { flags: ["--offline", "--no-skills"], tools: ["write"] });
-  assert.deepEqual(deliveredPolicies(disabled), [], "disabling native skills must suppress the automatic policy");
-  assert(!disabled.includes("<omp-decision-skills>"), "disabling skills must also suppress decision routes");
   await checkDecisionSkills();
   await checkStandaloneWorkflows();
 }
@@ -791,7 +896,7 @@ async function checkDecisionSkills(): Promise<void> {
     },
   ], { flags: ["--offline", "--skills", "review-work"], tools: ["read"] });
 
-  const compatibility = skills.filter(name => name !== "correct");
+  const compatibility = [...skills.filter(name => name !== "correct"), "subtract-before-you-add"];
   const decisionArgs = "Apply the existing decision procedure to this case.";
   await runRpc([
     ...compatibility.map(name => stackTurn(`/skill:${name} ${decisionArgs}`, false, body => {
@@ -956,7 +1061,7 @@ async function checkExistingSuper(): Promise<void> {
     ["super-run", "orchestrate-notice"], ["super-research", "workflow-notice"], ["super-graph", "workflow-notice"],
   ] as const;
   const superSkills = ["super", ...workflows.map(([name]) => name)];
-  const [catalog] = await runRpc([
+  await runRpc([
     { type: "rpc", command: () => ({ type: "get_available_commands" }), inspect: data => {
       assert(typeof data === "object" && data !== null && "commands" in data && Array.isArray(data.commands));
       const commands: unknown[] = data.commands;
@@ -972,7 +1077,10 @@ async function checkExistingSuper(): Promise<void> {
       }
       for (const name of superSkills) {
         assert.equal(sources.get(name), "extension", `discoverable SUPER command: /${name}`);
-        assert.equal(sources.get(`skill:${name}`), "skill", `discoverable native SUPER skill: /skill:${name}`);
+      }
+      for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        assert.equal(sources.get(`skill:${entry.name}`), "skill", `discoverable native skill: /skill:${entry.name}`);
       }
       assert.equal(sources.get("computer"), "builtin", "OMP's native /computer command must remain available");
       assert.equal(sources.get("init"), "file", "OMP's stock /init prompt must remain available");
@@ -983,13 +1091,6 @@ async function checkExistingSuper(): Promise<void> {
     } },
     "inspect installed skill metadata",
   ], { loadSkills: true });
-  for (const entry of readdirSync(join(packageRoot, "skills"), { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const frontmatter = readFileSync(join(packageRoot, "skills", entry.name, "SKILL.md"), "utf8").split(/^---$/m)[1];
-    const explicitOnly = /^disable-model-invocation: true$/m.test(frontmatter ?? "");
-    const advertised = new RegExp(`^\\s*- ${entry.name}(?: \\(|:)`, "m").test(catalog);
-    assert.equal(advertised, !explicitOnly, `package skill catalog visibility: ${entry.name}`);
-  }
   for (const name of ["browser", "debugging", "review-work", "eval-integrity", "visual-qa", "visualize", "frontend", "data-scientist", "remove-ai-slops", "reflection", "refactor"]) {
     const command = name === "browser" ? "web-browser" : name;
     const [prompt] = await run([`/${command} exercise installed routing`]);
