@@ -17,8 +17,10 @@ A run covers one checkpointed phase. Start small: inspect the actual files, diff
 
 Persist these lead-owned files:
 
-- `doc/mass-ulw/<run-id>/graph.json`: definition and current node state.
-- `doc/mass-ulw/<run-id>/ledger.jsonl`: append-only transitions, evidence, failures and revisions.
+- `doc/super-graph/<run-id>/graph.json`: definition and current node state.
+- `doc/super-graph/<run-id>/ledger.jsonl`: append-only transitions, evidence, failures and revisions.
+
+When resuming, reopen the same directory under `doc/super-graph/` and append to its existing ledger. Do not create a second graph or ledger.
 
 Graph shape (optional fields marked `?`):
 

@@ -2,7 +2,7 @@
 
 ## Files and ownership
 
-Use the actual host-supplied session id as `run_id` and `doc/ulw-loop/<session-id>/`. If none is exposed, choose one explicit unique run id, record it in the brief and reuse it. Do not infer an environment path or claim hook ownership for an invented session.
+Use the actual host-supplied session ID as `run_id` and store the goals and ledger in `doc/super-loop/<session-id>/`. If the host exposes no session ID, record a unique run ID in the brief and reuse it for manual continuation only. Never create a second goals or ledger file.
 
 The lead alone writes `brief.md` (request, constraints, assumptions, run id), `goals.json` and append-only `ledger.jsonl`. Preserve other and completed runs. `quality-gate.json` belongs to the final checkpoint.
 

@@ -4,6 +4,7 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
   export interface Setting {
     get(scope: object): unknown;
     provenance(scope: object): string;
+    listen(scope: object, onChange: (value: unknown) => void): () => void;
     override(scope: object, value: unknown): void;
     clearOverride(scope: object): void;
   }
@@ -11,7 +12,36 @@ declare module "@oh-my-pi/pi-coding-agent/config/registry" {
 }
 
 declare module "@oh-my-pi/pi-coding-agent/config/settings" {
-  export function findScopedSettings(cwd?: string, agentDir?: string): object | undefined;
+  export interface ScopedSettings {
+    overlayParent(): ScopedSettings | undefined;
+    getPersistedGlobalSettings?(): Readonly<Record<string, unknown>> | undefined;
+    overlayLayers(): { overrides: { edit?: { modelVariants?: unknown } } };
+  }
+  export function findScopedSettings(cwd?: string, agentDir?: string): ScopedSettings | undefined;
+}
+
+declare module "@oh-my-pi/pi-coding-agent/registry/agent-registry" {
+  interface EditPresetRunner {
+    getLoadedExtensions(): readonly { path: string; handlers: ReadonlyMap<string, readonly unknown[]> }[];
+    isExtensionActive(path: string): boolean;
+    onSuspensionChange(listener: () => void): () => void;
+  }
+  interface EditPresetSession {
+    settings: object;
+    sessionManager: object;
+    extensionRunner?: EditPresetRunner;
+    addDisposer(dispose: () => void): void;
+  }
+  export const AgentRegistry: {
+    global(): { get(id: string): { session: EditPresetSession | null } | undefined };
+  };
+}
+
+declare module "@oh-my-pi/pi-coding-agent/modes/runtime-init" {
+  export function initializeExtensions(session: object, options: {
+    reportSendError(action: string, error: Error): void;
+    reportRuntimeError(error: unknown): void;
+  }): Promise<void>;
 }
 
 declare module "@oh-my-pi/pi-coding-agent/session/magic-keywords" {

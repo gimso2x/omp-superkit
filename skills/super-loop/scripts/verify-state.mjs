@@ -25,8 +25,11 @@ export function snapshot(cwd = process.cwd(), inputs) {
  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
  const tree = git("rev-parse", "HEAD^{tree}").trim();
  const digest = createHash("sha256");
- // Existing workflow state paths stay fixed so checkpoint fingerprints remain comparable.
- const artifacts = ["doc/drafts", "doc/plans", "doc/evidence", "doc/ulw-loop", "doc/ulw-execute", "doc/ulw-research", "doc/mass-ulw", "doc/frontend-design", "doc/boulder.json", "doc/init-deep.json"];
+ // Workflow state is excluded to keep checkpoints comparable.
+ const artifacts = [
+  "doc/drafts", "doc/plans", "doc/evidence", "doc/frontend-design", "doc/boulder.json", "doc/init-deep.json",
+  "doc/super-loop", "doc/super-run", "doc/super-research", "doc/super-graph",
+ ];
  digest.update(git("diff", "--binary", "HEAD", "--", ".", ...artifacts.map((path) => ":(exclude)" + path)));
  const paths = git("ls-files", "--others", "--exclude-standard", "-z").split("\0").filter((p) => p && !artifacts.some((path) => p === path || p.startsWith(path + "/"))).sort();
  for (const path of paths) {

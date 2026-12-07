@@ -6,7 +6,7 @@ import { registerSuperstackSkillGate } from "./superstack-skills";
 const name = "superstack";
 const stateType = "omp-superstack:state";
 const policyTag = "omp-superstack-policy";
-const disabledFlag = "omo-ulw-workflows-disabled";
+const disabledFlag = "super-workflows-disabled";
 const nativePrefix = /^\s*\/skill:superstack(?=\s|$)\s*/;
 const nativeToken = /(?:^|\s)\/skill:superstack(?=\s|$)/;
 const stackPrefix = /^\s*\/?superstack(?=\s|$)\s*/i;
@@ -32,13 +32,24 @@ const isUser = (message: Message) => message.role === "user"
   ? message.attribution !== "agent" && message.synthetic !== true
   : message.role === "custom" && message.customType === "skill-prompt" && message.attribution === "user";
 
-export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: string, timestamp: unknown) => boolean) {
+function savedChoice(ctx: SuperContext): boolean | undefined {
+  const state = ctx.sessionManager.getBranch().findLast(entry =>
+    entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data;
+  return typeof state === "boolean" ? state : undefined;
+}
+
+export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultEnabled }: {
+  readonly keyword?: (text: string, timestamp: unknown) => boolean;
+  readonly defaultEnabled?: (ctx: SuperContext) => boolean;
+} = {}) {
   const directory = dirname(skill.path);
   const disabled = () => Boolean(pi.getFlag(disabledFlag));
   const admitted = () => pi.getCommands().some(command =>
     command.source === "skill" && command.name === `skill:${name}` && sameSkillPath(command.path, skill.path));
   let sessionId: string | undefined;
-  let enabled = false;
+  let branchChoice: boolean | undefined;
+  let userDefault = false;
+  const enabled = () => branchChoice ?? userDefault;
   let pending: Preparation | undefined;
   let specialist = false;
   let nativeTurn: NativeTurn | undefined;
@@ -47,8 +58,11 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
   let keywordActive = false;
   let catalogChanged = false;
   const active = (ctx: SuperContext) => ctx.agent.kind === "main" && !disabled() &&
-    ctx.sessionManager.getSessionId() === sessionId && (enabled || keywordActive);
-  const skills = registerSuperstackSkillGate(pi, dirname(directory), active);
+    ctx.sessionManager.getSessionId() === sessionId && (enabled() || keywordActive);
+  const skills = registerSuperstackSkillGate(pi, dirname(directory), {
+    active,
+    initial: ctx => ctx.agent.kind === "main" && !disabled() && (savedChoice(ctx) ?? defaultEnabled?.(ctx) ?? false),
+  });
 
   const refreshCatalog = async (ctx: SuperContext) => {
     if (!catalogChanged) return;
@@ -73,10 +87,11 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
   });
 
   const restore = (ctx: SuperContext, refresh = false) => {
-    const previous = enabled;
+    const previous = enabled();
     sessionId = ctx.sessionManager.getSessionId();
-    enabled = ctx.agent.kind === "main" && ctx.sessionManager.getBranch().findLast(entry =>
-      entry.type === "custom" && entry.customType === stateType && typeof entry.data === "boolean")?.data === true;
+    const main = ctx.agent.kind === "main";
+    branchChoice = main ? savedChoice(ctx) : undefined;
+    userDefault = main && branchChoice === undefined && (defaultEnabled?.(ctx) ?? false);
     pending = undefined;
     specialist = false;
     nativeTurn = undefined;
@@ -85,7 +100,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
     keywordActive = false;
     catalogChanged = false;
     skills.sync(ctx);
-    if (refresh && previous !== enabled) {
+    if (refresh && previous !== enabled()) {
       catalogChanged = true;
       return refreshCatalog(ctx);
     }
@@ -94,11 +109,14 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
     if (sessionId !== ctx.sessionManager.getSessionId()) restore(ctx);
   };
   const setEnabled = (next: boolean, ctx: SuperContext) => {
-    if (next === enabled) return false;
+    if (next === branchChoice) return false;
     pi.appendEntry(stateType, next);
-    enabled = next;
-    catalogChanged = true;
-    skills.sync(ctx);
+    const changed = next !== enabled();
+    branchChoice = next;
+    if (changed) {
+      catalogChanged = true;
+      skills.sync(ctx);
+    }
     return true;
   };
   const control = async (args: string, ctx: SuperContext) => {
@@ -109,7 +127,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
       if (!next) {
         nativeTurn = undefined;
         controlTurn = false;
-        keywordActive = false;
+        clearKeyword(ctx);
       }
       if (setEnabled(next, ctx)) {
         await ctx.sessionManager.ensureOnDisk?.();
@@ -260,16 +278,16 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
         keywordActive = oneTurn;
         skills.sync(ctx);
       }
-      const route = !routingDisabled && !specialist && !native && (keywordActive || enabled);
+      const route = !routingDisabled && !specialist && !native && (keywordActive || enabled());
       const ownControl = controlTurn || nativeOff;
       const skillsClosed = !active(ctx);
       const closedSkill = (message: Message) => {
         const details = skillsClosed && nativeSkillDetails(message);
         return details && skills.owns(details.path);
       };
+      const gatedPointer = /^<omp-(refactor|unslop)-pointer>The user explicitly invoked \1\.[\s\S]*?<\/omp-\1-pointer>/gm;
       const closedDirective = (message: Message) => skillsClosed &&
-        message.role === "custom" && message.customType === "omo-ultrawork:directive" &&
-        typeof message.content === "string" && /<omp-(?:refactor|unslop)-pointer>/.test(message.content);
+        message.role === "custom" && message.display === false && messageText(message).search(gatedPointer) !== -1;
       if (!route && !ownControl && !native?.initial &&
         !messages.some(message => nativeDetails(message) || closedSkill(message) || closedDirective(message))) return;
 
@@ -292,7 +310,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, keyword?: (text: st
           continue;
         }
         if (closedDirective(message)) {
-          const remaining = messageText(message).replace(/<omp-(refactor|unslop)-pointer>[\s\S]*?<\/omp-\1-pointer>/g, "").trim();
+          const remaining = messageText(message).replace(gatedPointer, "").trim();
           projected.push(...projectText(message, remaining));
           changed = true;
           continue;
