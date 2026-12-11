@@ -10,8 +10,10 @@
 
 ```sh
 git clone --recurse-submodules https://github.com/dbc-hbin/omp-superkit.git
-bun ./omp-superkit/upstream/materialize-frontend-refs.mjs
-omp -e ./omp-superkit
+cd omp-superkit
+bun upstream/frontend-source-pins.mjs
+bun run build
+omp -e .
 ```
 
 要在其他项目中使用，请在该项目目录中运行 `omp -e /absolute/path/to/omp-superkit`。
@@ -87,10 +89,12 @@ Superkit 为支持的主会话和子会话提供模型专用提示词。如果 O
 
 ## 更新与开发
 
-更新仓库后，重新生成固定版本的前端参考资料并重启 OMP。源码压缩包不包含提供这些资料的 Git 子模块。
+更新仓库后，获取固定版本的前端源文件，重新生成参考资料，再重启 OMP。请使用 Git 工作副本，不要使用源码压缩包。
+[前端上游工作流](.github/workflows/frontend-upstreams.yml)每天检查各上游的默认分支。只有参考资料构建和相关测试通过后，才会提交更新。本地构建使用已记录的提交，不访问远程仓库。
 
 ```sh
 git submodule update --init --recursive
+bun upstream/frontend-source-pins.mjs
 bun run build
 ```
 
@@ -103,3 +107,7 @@ bun run test:host
 ```
 
 `check` 检查测试代码的规范、执行 TypeScript 类型检查并运行 Bun 测试。`test:host` 下载适用于 macOS 或 Linux（arm64 或 x64）的 OMP 最新稳定版，验证 SHA-256 后运行集成测试。交互终端也可以提示 Superkit 的新版本。如需关闭版本检查，请使用 `--offline` 或将 `startup.checkUpdate` 设为 `false`。
+
+## 许可证
+
+Superkit 的原创代码和文档采用 [MIT 许可证](LICENSE)。第三方材料仍适用各自的许可证和归属说明。

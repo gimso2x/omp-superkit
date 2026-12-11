@@ -1,5 +1,8 @@
 .DS_Store
+/dots/
 /node_modules/
 /CHANGELOG*.md
 **/__pycache__/
 *.pyc
+/upstream/skills/taste-skill-classics/
+/upstream/skills/imagegen-skills/
