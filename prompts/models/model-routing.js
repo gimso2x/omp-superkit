@@ -10,6 +10,7 @@ import {
   isDeepseekV4ProModel,
   isGlm52Model,
   isGpt62Model,
+  isGpt63AstraModel,
   isGpt6FamilyModel,
   isGrok45Model,
   isGrok46Model,
@@ -30,8 +31,11 @@ export const GEMINI_ARGON_PRESET = "gemini-4-argon";
 const GEMINI_NAME = /gemini/i;
 
 function hasGeminiModelId(id) {
-  // A gateway namespace by itself is not a model name.
-  return id !== undefined && GEMINI_NAME.test(id.slice(id.lastIndexOf("/") + 1));
+  // Strip leading namespaces, not slashes in a display label such as
+  // "Gemini 4 Carbon (128k/1M)".
+  if (id === undefined) return false;
+  const namespace = /^(?:\[[\w.-]+\]\s*)?(?:[\w.-]+[/:@]\s*)*[\w.-]+\/\s*/;
+  return GEMINI_NAME.test(id.trim().replace(namespace, ""));
 }
 
 function claudePresetName(identity) {
@@ -70,6 +74,9 @@ function resolveModelAlias(model, claudeCorroboration) {
   if (isGpt62Model(model)) {
     return "gpt-6.2";
   }
+  if (isGpt63AstraModel(model)) {
+    return "gpt-6.3-astra";
+  }
   if (isGpt6FamilyModel(model)) {
     return "gpt-6-astra";
   }
@@ -88,7 +95,7 @@ function resolveModelAlias(model, claudeCorroboration) {
 
 export function resolvePresetName(model) {
   const { class: lineage, logicalId } = model.identity ?? {};
-  if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || (model.name !== undefined && GEMINI_NAME.test(model.name))) {
+  if (hasGeminiModelId(model.id) || hasGeminiModelId(logicalId) || hasGeminiModelId(model.name)) {
     return GEMINI_ARGON_PRESET;
   }
   const alias = logicalId ?? model.name;
@@ -98,12 +105,12 @@ export function resolvePresetName(model) {
   // a generic V4 Flash ID, never a specific revision or another family.
   if (direct === "deepseek-v4-flash" && alias !== undefined &&
       (lineage === undefined || lineage === "unknown" || lineage === "deepseek") &&
-      resolveModelAlias({ id: alias }) === "deepseek-v4-flash-0731") {
+      resolveModelAlias({ id: alias, provider: model.provider }) === "deepseek-v4-flash-0731") {
     return "deepseek-v4-flash-0731";
   }
   if (direct !== undefined) return direct ?? undefined;
 
-  let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias });
+  let preset = alias === undefined ? undefined : resolveModelAlias({ id: alias, provider: model.provider });
   if (preset === undefined && alias !== undefined && logicalId === undefined) {
     // An OpenAI catalog label can append the concrete model to the deployed
     // alias, e.g. "Chat Latest (GPT-5.6 Sol)" for "openai/chat-latest".

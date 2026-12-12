@@ -147,11 +147,13 @@ function parseHeader(data) {
   if (data.length < 13) {
     throw new PngDecodeError("invalid IHDR chunk length");
   }
+  if (data[12] > 1) throw new PngDecodeError(`unsupported interlace method ${data[12]}`);
   const colorType = data[9] ?? 0;
   return {
     width: data.readUInt32BE(0),
     height: data.readUInt32BE(4),
     bitDepth: data[8] ?? 0,
+    interlaced: data[12] === 1,
     colorType,
     channels: channelsForColorType(colorType)
   };
@@ -196,62 +198,58 @@ function unfilterRow(filterType, row, prev, bpp) {
   }
   return out;
 }
-function decodePixels(idat, width, height, bpp) {
+// Each Adam7 pass is a separate filtered image: x/y origin, then x/y stride.
+const adam7 = [
+  [0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4],
+  [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]
+];
+function decodePixels(idat, { width, height, channels: bpp, interlaced }) {
   const inflated = inflateSync(idat);
-  const rowBytes = width * bpp;
-  if (inflated.length < height * (rowBytes + 1)) {
+  if (inflated.length < height * (width * bpp + 1)) {
     throw new PngDecodeError("truncated image data");
   }
   const pixels = Buffer2.alloc(width * height * bpp);
-  let prev = null;
-  for (let y = 0;y < height; y++) {
-    const rowStart = y * (rowBytes + 1);
-    const filterType = inflated[rowStart] ?? 0;
-    const filtered = inflated.subarray(rowStart + 1, rowStart + 1 + rowBytes);
-    const row = unfilterRow(filterType, filtered, prev, bpp);
-    row.copy(pixels, y * rowBytes);
-    prev = row;
+  let offset = 0;
+  for (const [left, top, dx, dy] of interlaced ? adam7 : [[0, 0, 1, 1]]) {
+    if (left >= width) continue;
+    const rowBytes = Math.ceil((width - left) / dx) * bpp;
+    let prev = null;
+    for (let y = top; y < height; y += dy) {
+      const filter = inflated[offset++];
+      if (offset + rowBytes > inflated.length) throw new PngDecodeError("truncated image data");
+      const row = unfilterRow(filter, inflated.subarray(offset, offset + rowBytes), prev, bpp);
+      offset += rowBytes;
+      if (dx === 1) row.copy(pixels, y * width * bpp);
+      else for (let x = left, src = 0; x < width; x += dx, src += bpp) {
+        row.copy(pixels, (y * width + x) * bpp, src, src + bpp);
+      }
+      prev = row;
+    }
   }
   return pixels;
 }
-function normalizeToRgba(pixels, pixelCount, channels) {
+function normalizeToRgba(pixels, { width, height, channels }, transparency) {
+  const pixelCount = width * height;
+  const grayscale = channels <= 2;
+  const alpha = channels === 2 || channels === 4;
+  let key;
+  if (transparency) {
+    if (alpha || transparency.length !== channels * 2)
+      throw new PngDecodeError("invalid tRNS chunk for color type");
+    // Even 8-bit grayscale and RGB keys use 16-bit big-endian samples.
+    key = Array.from({ length: channels }, (_, i) => transparency.readUInt16BE(i * 2));
+    if (key.some(sample => sample > 255))
+      throw new PngDecodeError("tRNS sample exceeds bit depth");
+  }
   const rgba = new Uint8Array(pixelCount * 4);
   let hasTransparent = false;
   for (let i = 0;i < pixelCount; i++) {
     const src = i * channels;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    let a = 255;
-    switch (channels) {
-      case 1: {
-        const v = pixels[src] ?? 0;
-        r = v;
-        g = v;
-        b = v;
-        break;
-      }
-      case 2: {
-        const v = pixels[src] ?? 0;
-        r = v;
-        g = v;
-        b = v;
-        a = pixels[src + 1] ?? 255;
-        break;
-      }
-      case 3: {
-        r = pixels[src] ?? 0;
-        g = pixels[src + 1] ?? 0;
-        b = pixels[src + 2] ?? 0;
-        break;
-      }
-      default: {
-        r = pixels[src] ?? 0;
-        g = pixels[src + 1] ?? 0;
-        b = pixels[src + 2] ?? 0;
-        a = pixels[src + 3] ?? 255;
-      }
-    }
+    const r = pixels[src];
+    const g = grayscale ? r : pixels[src + 1];
+    const b = grayscale ? r : pixels[src + 2];
+    const transparent = key && r === key[0] && (grayscale || (g === key[1] && b === key[2]));
+    const a = alpha ? pixels[src + channels - 1] : transparent ? 0 : 255;
     const dst = i * 4;
     rgba[dst] = r;
     rgba[dst + 1] = g;
@@ -280,8 +278,8 @@ function decodePng(buffer) {
     throw new PngDecodeError("missing IDAT chunk");
   }
   const idat = Buffer2.concat(idatChunks.map((chunk) => chunk.data));
-  const pixels = decodePixels(idat, header.width, header.height, header.channels);
-  const normalized = normalizeToRgba(pixels, header.width * header.height, header.channels);
+  const pixels = decodePixels(idat, header);
+  const normalized = normalizeToRgba(pixels, header, chunks.find(chunk => chunk.type === "tRNS")?.data);
   return {
     width: header.width,
     height: header.height,

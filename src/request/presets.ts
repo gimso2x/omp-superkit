@@ -1,7 +1,8 @@
 import { buildPreset, resolvePresetName } from "../../prompts/models/catalog.js";
 import { buildExecutionFooter, TODO_RULE } from "../../prompts/models/execution-tooling.js";
 import { gpt62Body } from "../../prompts/models/gpt-6.2";
-import { PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared-prompt.js";
+import { gpt63Body } from "../../prompts/models/gpt-6.3";
+import { APP_UNRUN_CHECK_RULE, PROGRESS_REPORT, ROUTING_LINE } from "../../prompts/models/shared-prompt.js";
 
 export interface PresetModel {
   readonly id: string;
@@ -14,16 +15,18 @@ export interface PresetOptions { surface: "terminal" | "app"; toolNames: string[
 export function renderPreset(model: PresetModel, options: PresetOptions): { name: string; prompt: string } | undefined {
   const name = resolvePresetName(model);
   if (!name) return undefined;
-  if (name === "gpt-6.2") {
-    const hasTask = !options.subagent && options.toolNames.includes("task");
-    const hasTodo = !options.subagent && options.toolNames.includes("todo");
-    const delegationRule = "A subagent is for a track that runs beside yours and lands the task sooner - a wide investigation across many files, or an implementation unit beyond one coherent edit in files you are not touching; dispatch such tracks together using task's advertised async or blocking contract, each brief naming its output, allowed edit paths, stop condition, and returned evidence.";
+  if (name === "gpt-6.2" || name === "gpt-6.3-astra") {
+    const { surface, subagent, toolNames } = options;
+    const hasTask = !subagent && toolNames.includes("task");
+    const hasTodo = !subagent && toolNames.includes("todo");
+    const todoUpdate = surface === "terminal" ? "after the opening line or in the next message" : "in that message or the next";
     const prompt = [
-      options.surface === "terminal" && !options.subagent && ROUTING_LINE,
-      gpt62Body(options),
-      !options.subagent && PROGRESS_REPORT,
-      hasTask && `Do short or tightly coupled work and checks on your own changes yourself. ${delegationRule}`,
-      hasTodo && TODO_RULE,
+      surface === "terminal" && !subagent && ROUTING_LINE,
+      name === "gpt-6.2" ? gpt62Body(options) : gpt63Body(options),
+      !subagent && surface === "app" && APP_UNRUN_CHECK_RULE,
+      hasTodo && `Track multi-step outcomes in \`todo\`; move each the instant its state changes. A one-step ask or a question gets no list. ${TODO_RULE}`,
+      !subagent && `Give one update when ${hasTodo ? `creating a multi-task list (${todoUpdate}), changing phases, ` : ""}revising the plan, hitting a blocker or delivering a change.${surface === "terminal" ? " The opening line is not an update." : ""} Tool use alone does not turn an answer into a change. ${PROGRESS_REPORT}`,
+      hasTask && "Handle short or tightly coupled work yourself and verify your own changes. Delegate independent tracks together only when parallel work finishes sooner: broad investigations or substantial edits. Keep each worker's edits in files neither you nor other workers will edit. Specify each output, allowed paths, stop condition and evidence.",
       buildExecutionFooter({ ...options, inlineTodo: true }),
     ].filter(Boolean).join("\n\n");
     return { name, prompt };

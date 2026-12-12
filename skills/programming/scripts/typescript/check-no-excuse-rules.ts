@@ -17,7 +17,7 @@
  *   catch-without-narrowing - catch block that uses error without instanceof narrowing
  *
  * Usage:
- *   bun run scripts/check-no-excuse-rules.ts <file-or-dir>...
+ *   bun run "$SKILL_DIR/scripts/typescript/check-no-excuse-rules.ts" <file-or-dir>...
  *
  * The `typescript` package is resolved from the caller project (process.cwd()),
  * not from this script's location, so the script works when executed from an
@@ -57,8 +57,8 @@ function loadTypescriptFromCaller(): TsModule {
     // fall through to the clear error below
   }
   console.error(
-    `error: cannot resolve "typescript" from the caller project (${process.cwd()}). ` +
-      "Install it in the project being checked (e.g. `bun add -d typescript`) and re-run.",
+    `error: cannot load the TypeScript 7 unstable/async and unstable/ast APIs from ${process.cwd()}. ` +
+      "Install a compatible compiler in the project being checked (e.g. `bun add -d typescript@^7.0.2`) and re-run.",
   )
   process.exit(2)
 }

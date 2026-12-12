@@ -5,10 +5,11 @@
 
 const NAMED_ENTITIES = {
 	amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", mdash: "\u2014", ndash: "\u2013",
-	hellip: "\u2026", copy: "\u00a9", reg: "\u00ae", times: "\u00d7", middot: "\u00b7",
+	hellip: "\u2026", copy: "\u00a9", reg: "\u00ae", times: "\u00d7", minus: "\u2212", middot: "\u00b7",
 	QUOT: '"', ldquo: "“", rdquo: "”", rdquor: "”", lsquo: "‘", rsquo: "’", rsquor: "’",
 	OpenCurlyDoubleQuote: "“", CloseCurlyDoubleQuote: "”", OpenCurlyQuote: "‘", CloseCurlyQuote: "’",
 	laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", dollar: "$", pound: "£", euro: "€", yen: "¥",
+	percnt: "%", permil: "‰", pertenk: "‱", deg: "°", micro: "µ", sup2: "²", sup3: "³",
 }
 const MAX_REFERENCE_BODY = Math.max(8, ...Object.keys(NAMED_ENTITIES).map((name) => name.length))
 

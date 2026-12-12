@@ -131,6 +131,7 @@ test.each([
   [{ id: "deployment-42", identity: { class: "meta" }, name: "Gemini 4 Carbon" }, "gemini-4-argon"],
   [{ id: "anthropic/claude-opus-4.8", name: "Gemini 4 Carbon" }, "gemini-4-argon"],
   [{ id: "gemini-gateway/claude-opus-5.5" }, "claude-opus-5-5"],
+  [{ id: "gemini-gateway/claude-opus-5.5", name: "gemini-gateway/claude-opus-5.5" }, "claude-opus-5-5"],
   [{ id: "gemma-4", provider: "gemini-gateway" }, undefined],
 ] satisfies readonly (readonly [ModelReference, string | undefined])[])("selects shared Argon from model names, not the provider or gateway alone: %j", (model, preset) => {
   expect(resolvePresetName(model)).toBe(preset);
@@ -192,6 +193,12 @@ test.each([
   ["Duo Chat ID on a different provider despite a Claude label", {
     id: "duo-chat-opus-5-5", provider: "custom", name: "Claude Opus 5.5",
   }, undefined],
+  ["Duo Chat label on a non-GitLab deployment", {
+    id: "deployment-42", provider: "custom", name: "Duo Chat Opus 5.5",
+  }, undefined],
+  ["official DeepSeek alias on an opaque deployment", {
+    id: "deployment-42", provider: "deepseek", identity: { logicalId: "deepseek-v4-flash" },
+  }, "deepseek-v4-1-flash"],
   ["Venice's compact ID corroborated by its catalog label", {
     id: "claude-opus-55", provider: "venice", name: "Claude Opus 5.5", identity: { class: "anthropic" },
   }, "claude-opus-5-5"],

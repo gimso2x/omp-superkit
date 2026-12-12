@@ -5,8 +5,8 @@
  * ─── How to run ───
  * 1. Install Bun: curl -fsSL https://bun.sh/install | bash
  * 2. Run:
- *      bun run scripts/new-project.ts my-api
- *      bun run scripts/new-project.ts my-api --path ./projects
+ *      bun run "$SKILL_DIR/scripts/typescript/new-project.ts" my-api
+ *      bun run "$SKILL_DIR/scripts/typescript/new-project.ts" my-api --path ./projects
  * ──────────────────
  *
  * Creates:
@@ -84,7 +84,7 @@ const pkg = {
     oxfmt: "0.74.0",
     oxlint: "1.89.0",
     "oxlint-tsgolint": "7.0.2005",
-    typescript: "^5.8.0",
+    typescript: "^7.0.2",
   },
 };
 writeFileSync(join(root, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
@@ -113,4 +113,4 @@ dist/
 writeFileSync(join(root, ".gitignore"), gitignore);
 
 console.log(`✓ Created: ${root}`);
-console.log(`  cd ${name} && bun install && bun run check`);
+console.log(`  cd ${Bun.$.escape(root)} && bun install && bun run check`);

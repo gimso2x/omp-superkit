@@ -24,3 +24,5 @@ jobs:
       - run: bun install
       - name: Verify startup against the latest stable OMP release
         run: bun run test:host:release
+      - name: Verify all host scenarios against stock OMP
+        run: bun run test:host
