@@ -41,7 +41,7 @@ function savedChoice(ctx: SuperContext): boolean | undefined {
 }
 
 export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultEnabled }: {
-  readonly keyword?: (text: string, timestamp: unknown) => boolean;
+  readonly keyword?: (user: Message, latest: Message | undefined, ctx: SuperContext) => boolean;
   readonly defaultEnabled?: (ctx: SuperContext) => boolean;
 } = {}) {
   const directory = dirname(skill.path);
@@ -167,19 +167,18 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
   }
 
   const instruction = (ctx: SuperContext, modeControl: boolean): string => {
-    let text = "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
-    if (!modeControl && specialist) {
+    if (modeControl) return "This request changes only the Superstack setting. Acknowledge it without beginning, inventing, or resuming work.";
+    // Specialists keep their workflow and share only the native principle selector.
+    const heading = specialist ? "### Decision principles" : "## Route the request";
+    const section = new RegExp(`^${heading}\\r?\\n([\\s\\S]+?)(?=^## )`, "m").exec(skill.body())?.[1].trim();
+    if (!section) throw new Error(`${skill.path}: missing ${heading}`);
+    if (specialist) {
       const catalog = join(directory, "references/pstack-catalog.md");
-      text = `For substantive choices within the selected workflow, consult the decision-principle table in ${JSON.stringify(catalog)} and read matching references. Keep the selected workflow and its output format.`;
-    } else if (!modeControl) {
-      // The native skill and automatic routing share the same opening section.
-      const route = /^## Route the request\r?\n([\s\S]+?)(?=^## )/m.exec(skill.body())?.[1].trim();
-      if (!route) throw new Error(`${skill.path}: missing Superstack routing section`);
-      const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
-        : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
-      text = `<${policyTag}>\n${source}\n\n${route}\n</${policyTag}>`;
+      return `Keep the selected workflow and output format. Resolve paths from ${JSON.stringify(directory)}. Optional index: ${JSON.stringify(catalog)}\n\n${section}`;
     }
-    return text;
+    const source = skill.admitted(ctx) ? `Packaged Superstack directory: ${JSON.stringify(directory)}`
+      : "The packaged Superstack skill is not admitted by native OMP; its bundled procedures are unavailable this turn.";
+    return `<${policyTag}>\n${source}\n\n${section}\n</${policyTag}>`;
   };
 
   return {
@@ -232,7 +231,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const current = pending;
       // before_agent_start sees text only. Match that preparation to the
       // delivered user messages, not a formatted envelope found in history.
-      const text = user && (current || nativeTurn || keyword) ? messageText(user) : "";
+      const text = user && (current || nativeTurn) ? messageText(user) : "";
       if (current && user) {
         let remaining = current.prompt;
         const delivered: { readonly message: Message; readonly text: string }[] = [];
@@ -291,7 +290,7 @@ export function createSuperstack(pi: SuperApi, skill: Skill, { keyword, defaultE
       const nativePolicy = native ?? (nativeTurn && beforeTurn(nativeTurn) ? nativeTurn : undefined);
       const nativeOff = nativePolicy?.args.trim() === "off" && !routingDisabled;
       if (!keywordTurn || (user && !beforeTurn(keywordTurn))) {
-        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(text, user.timestamp)) {
+        if (!routingDisabled && !specialist && !nativePolicy && user && keyword?.(user, messages.at(-1), ctx)) {
           const granted = keywordTurn !== undefined;
           keywordTurn = { timestamp: user.timestamp };
           if (!granted) skills.sync(ctx);
