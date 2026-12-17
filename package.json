@@ -1,6 +1,6 @@
 {
   "name": "omp-superkit",
-  "version": "0.7.7",
+  "version": "0.7.9",
   "license": "MIT",
   "description": "Model-specific prompts, code mode, and native Super Work workflows for Oh My Pi (OMP).",
   "type": "module",
@@ -28,7 +28,7 @@
     "test": "bun test",
     "test:host": "bun tests/run-host-checks.ts",
     "test:host:release": "bun tests/github-release-host-check.ts",
-    "test:host:async-wake": "for case in baseline stopped delayed-stop stale-dispatch late-stop benign-command native-disabled existing-todo rejected-wait; do bun tests/super-goal-host-check.ts --async-wake-$case || exit $?; done; bun tests/super-goal-host-check.ts --async-wake"
+    "test:host:async-wake": "bun tests/super-goal-async-wake-checks.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.4",
