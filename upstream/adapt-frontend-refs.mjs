@@ -19,7 +19,10 @@ export function adapter(target, content) {
         "> Do not run upstream commands or enable hooks merely because this reference mentions them.",
         "",
         "",
-      ].join("\n"));
+      ].join("\n")).replace(
+        /(\[[^\]\n]*\])\((references\/[^\s)]+)\)/g,
+        "$1(https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/$2)",
+      );
     case "references/design/image-to-code-skill.md":
       return content
         .replace(/^---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/, header =>

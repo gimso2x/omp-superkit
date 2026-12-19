@@ -213,6 +213,26 @@ test("preserves the moved source bodies and strips Taste Skill frontmatter", () 
   expect(existsSync(join(design, "output-skill.md"))).toBe(false);
 });
 
+test("rewrites unshipped Taste Skill relative references links to upstream GitHub URLs", () => {
+  const tasteBody = [
+    "# Taste Skill",
+    "",
+    "Follow [the kit workflow](references/kit.md) instead.",
+    "Use [plain language](references/writing.md) in headlines.",
+    "",
+  ].join("\n");
+  const { root, targetRoot } = fixture({ contents: new Map([
+    ["taste-skill/skills/taste-skill/SKILL.md", `---\nname: design-taste-frontend\n---\n\n${tasteBody}`],
+  ]) });
+
+  materializeFrontendRefs({ repoRoot: root, targetRoot });
+
+  const taste = readFileSync(join(targetRoot, "references/design/taste-skill.md"), "utf8");
+  expect(taste).toContain("[the kit workflow](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/references/kit.md)");
+  expect(taste).toContain("[plain language](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/references/writing.md)");
+  expect(taste).not.toContain("(references/");
+});
+
 test("materialization replaces both upstream image policies and preserves adjacent reference links", () => {
   const source = [
     "---",
