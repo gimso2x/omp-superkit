@@ -229,9 +229,9 @@ test("rewrites unshipped Taste Skill relative references links to upstream GitHu
 
   const taste = readFileSync(join(targetRoot, "references/design/taste-skill.md"), "utf8");
   const revision = git(join(root, "upstream/skills/taste-skill"), "rev-parse", "HEAD");
-  expect(taste).toContain(`[the kit workflow](https://github.com/Leonxlnx/taste-skill/blob/${revision}/skills/taste-skill/references/kit.md)`);
-  expect(taste).toContain(`[plain language](https://github.com/Leonxlnx/taste-skill/blob/${revision}/skills/taste-skill/references/writing.md)`);
-  expect(taste).not.toContain("(references/");
+  const base = `https://github.com/Leonxlnx/taste-skill/blob/${revision}/skills/taste-skill/references/`;
+  const links = [...taste.matchAll(/\]\(([^)\s]+)\)/g)].map(match => match[1]).filter(link => link.includes("references/"));
+  expect(links).toEqual([`${base}kit.md`, `${base}writing.md`]);
 });
 
 test("materialization replaces both upstream image policies and preserves adjacent reference links", () => {
