@@ -89,6 +89,8 @@ Other specialists work independently.
 
 Superkit applies model-specific prompts to supported main and child sessions. When OMP offers Eval, the prompts favor it for ordinary tool calls. During a session, model selectors containing `gpt` use `apply_patch`. Other selectors use `replace`. OMP still enforces its active tool set, edit restrictions, and approvals. [Model profiles](prompts/models/)
 
+Use [Agent evals](skills/agent-evals/SKILL.md) for evaluation and [Hillclimb](skills/hillclimb/SKILL.md) for iterative improvement. Superkit leaves `ratchet.enabled` to OMP. Ask for Ratchet explicitly to use its approval workflow.
+
 ## Updates and development
 
 After updating the checkout, fetch the pinned frontend sources, regenerate the references, and restart OMP. Use a Git checkout, not a source archive.

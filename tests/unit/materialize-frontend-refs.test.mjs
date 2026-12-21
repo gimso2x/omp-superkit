@@ -228,8 +228,9 @@ test("rewrites unshipped Taste Skill relative references links to upstream GitHu
   materializeFrontendRefs({ repoRoot: root, targetRoot });
 
   const taste = readFileSync(join(targetRoot, "references/design/taste-skill.md"), "utf8");
-  expect(taste).toContain("[the kit workflow](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/references/kit.md)");
-  expect(taste).toContain("[plain language](https://github.com/Leonxlnx/taste-skill/blob/main/skills/taste-skill/references/writing.md)");
+  const revision = git(join(root, "upstream/skills/taste-skill"), "rev-parse", "HEAD");
+  expect(taste).toContain(`[the kit workflow](https://github.com/Leonxlnx/taste-skill/blob/${revision}/skills/taste-skill/references/kit.md)`);
+  expect(taste).toContain(`[plain language](https://github.com/Leonxlnx/taste-skill/blob/${revision}/skills/taste-skill/references/writing.md)`);
   expect(taste).not.toContain("(references/");
 });
 

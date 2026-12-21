@@ -89,6 +89,8 @@ Superstack이 꺼져 있어도 이 스킬들은 OMP의 슬래시 명령 추천 �
 
 Superkit은 지원하는 메인·하위 세션에 모델별 프롬프트를 적용합니다. OMP가 Eval을 제공하면 일반적인 도구 호출에 Eval을 우선 사용하도록 안내합니다. 세션 중 모델 선택자에 `gpt`가 포함되면 편집에 `apply_patch`를 사용하고 그 외에는 `replace`를 사용합니다. 사용할 수 있는 도구, 편집 제한, 승인은 OMP 설정을 따릅니다. [모델 프로필](prompts/models/)
 
+평가는 [Agent evals](skills/agent-evals/SKILL.md), 반복 개선은 [Hillclimb](skills/hillclimb/SKILL.md)을 사용합니다. Superkit은 OMP의 `ratchet.enabled` 설정을 변경하지 않습니다. Ratchet을 명시적으로 요청할 때만 해당 승인 절차를 사용합니다.
+
 ## 업데이트와 개발
 
 저장소를 업데이트한 뒤에는 아래 명령으로 고정된 버전의 프런트엔드 원본을 받아 참고 자료를 다시 생성하고 OMP를 재시작합니다. 소스 압축 파일 대신 Git 체크아웃을 사용하세요.
