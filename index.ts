@@ -210,7 +210,7 @@ Selecting this playbook changes only how you do the authorized task. It does not
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
     const view = chain?.toolView ?? payload;
     const available = requestToolView(view, api, enabled);
-    const guidance = codeModeGuidance(available);
+    const guidance = codeModeGuidance(available, resolvePresetName(model));
     chain?.observe(guidance);
     const syncGuidance = () => {
       if (guidance) standaloneGuidance = true;
@@ -278,7 +278,8 @@ Selecting this playbook changes only how you do the authorized task. It does not
     // A retry can restore the marked role after a standalone fallback. The
     // role now owns the guidance, so retire any separate live copy.
     const current = syncCodeModeBlock(projected, api);
-    if (!modelGuidance) return projectMcp(current);
+    if (!modelGuidance) return projectMcp(originalDescriptions.size
+      ? rewriteToolGuidancePayload(current, api, undefined, { originalDescriptions }) : current);
     const toolPolicy = /\n[§⁂] Tool Policy\n([\s\S]*?)\n[§⁂] Workflow\n/.exec(ownedHost)?.[1];
     const workerSelectionInSystem = toolPolicy?.includes(`\n\n${taskWorkerSelection}\n`) ?? false;
     return projectMcp(rewriteToolGuidancePayload(current, api, prompt, { enabled, workerSelectionInSystem, originalDescriptions }));
