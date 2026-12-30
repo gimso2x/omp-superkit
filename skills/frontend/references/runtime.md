@@ -6,7 +6,7 @@ For delegated source capture, interaction or browser QA, follow [delegated page 
 
 ## Image generation
 
-Use the advertised `generate_image` schema (`generate_image --help` for the command form), not provider-specific flags. Omit a model unless the user request and tool contract require it. Generate separate calls for variants/sections and inspect the returned images at their actual paths. Source imagegen/Imagen/Stitch labels describe concepts, not callable providers. A supplied reference remains the contract; never replace it with generated imagery. Record unavailable generation as a missing research lane.
+Use the advertised media generation interface in the current OMP runtime: on OMP 19.9+ use Eval media actions (`media.image.gen` and `media.image.edit`; inspect `help://eval/media` or `@media` for parameters), and only fall back to `generate_image` on older runtimes that still advertise it. Never guess provider-specific flags; omit a model unless the user request and tool contract require it. Generate separate calls for variants/sections and inspect the returned images at their actual paths. Source imagegen/Imagen/Stitch labels describe concepts, not callable providers. A supplied reference remains the contract; never replace it with generated imagery. Record unavailable generation as a missing research lane.
 
 ## Research and audits
 
