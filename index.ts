@@ -1,6 +1,7 @@
 /** Model presets replace only OMP's recognized base role. Providers bypassing the
  * payload hook keep the turn-start profile; native permissions and child roles win. */
 import { codeModeGuidance, type ToolInfo } from "./src/request/code-mode";
+import { createEvalCapture, projectEvalPayload, type EvalResult } from "./src/request/eval-output";
 import { PRESET_REGION, hasHostRuntime, nativeFallbackBehavior, replaceHostBehavior, type TaskEdits } from "./src/request/host";
 import { adaptOrchestrateNotice, projectHostGuidance } from "./src/request/host-guidance";
 import { registerSessionPresets } from "./src/request/session-presets";
@@ -74,6 +75,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
   const profiles = new Map<string, { prompt: string; modelGuidance: boolean }>();
   const codexChain = createCodexCodeModeChain();
   const promptTools = createPromptTools();
+  const evalResults: EvalResult[] = [];
   let warned = false;
   function enabledTools(): ToolInfo[] {
     const active = new Set(pi.getActiveTools());
@@ -88,6 +90,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
 
   pi.on("before_agent_start", (event, ctx) => {
     originalHost = undefined;
+    evalResults.length = 0;
     originalDescriptions.clear();
     standaloneGuidance = false;
     profiles.clear();
@@ -111,8 +114,7 @@ export default async function ompSuper(pi: ExtensionApi): Promise<void> {
     // prompt and tool roster without invoking the provider-payload hook.
     const bypassesHook = !providerOwned && (ctx.model?.transport === "pi-native" ||
       (ctx.model?.api === "antigravity-acp" && preset?.name === GEMINI_ARGON_PRESET));
-    const codeMode = bypassesHook ? codeModeGuidance(enabledTools(), preset?.name) : "";
-    const guidance = codeMode && `Use the following guidance only when the current request exposes a callable Eval tool. Without Eval, use the advertised native routes.\n\n${codeMode}`;
+    const guidance = bypassesHook ? codeModeGuidance(enabledTools()) : "";
     const marked = markPreset(preset?.prompt ?? "", ctx.agent.kind === "sub", guidance);
     const result = replaceHostBehavior(event.systemPrompt, marked);
     if (!result) {
@@ -142,11 +144,18 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
   });
 
   pi.on("context", (event, ctx) => {
+    evalResults.length = 0;
     if (originalHost === undefined || !ctx.model) return;
     discovery.context(event.messages);
     if (!resolvePresetName(ctx.model)) return;
+    const captureEval = createEvalCapture(evalResults);
     let changed = false;
     const messages = event.messages.map(message => {
+      if (message.role === "assistant" || message.role === "toolResult") {
+        const next = captureEval(message);
+        if (next !== message) changed = true;
+        return next;
+      }
       if (message.role !== "custom" || typeof message.customType !== "string" || typeof message.content !== "string") return message;
       const content = message.customType === "orchestrate-notice"
         ? adaptOrchestrateNotice(message.content) : adaptPrewalkNotice(message.customType, message.content);
@@ -167,6 +176,7 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
       `<omp-super-policy>\n<super-mode>${superDirective}</super-mode>\n</omp-super-policy>`,
       /<omp-super-policy>[\s\S]*?<\/omp-super-policy>/g) : event.payload;
     const api = ctx.model.api;
+    if (evalResults.length && resolvePresetName(ctx.model)) payload = projectEvalPayload(payload, api, evalResults);
     const providerOwned = providerOwnsPrompt(ctx.model);
     // A retry may carry both layers of a previous projection. Undo MCP compaction
     // before looking up the native descriptions and removing the marked role.
@@ -182,7 +192,7 @@ Even outside Superstack, read \`skill://moonshot\` for explicit requests (no key
       ? { provider: ctx.model.provider, id } : ctx.model;
     const chain = codexChain.request(payload, ctx.model, ctx.sessionManager);
     const tools = promptTools.forRequest(chain?.toolView ?? payload, ctx.model, providerOwned ? [] : enabledTools());
-    const guidance = codeModeGuidance(tools.instructions, resolvePresetName(model), tools.cached);
+    const guidance = codeModeGuidance(tools.instructions, tools.cached);
     chain?.observe(guidance);
     const syncGuidance = () => {
       if (guidance) standaloneGuidance = true;
